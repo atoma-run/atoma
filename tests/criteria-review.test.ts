@@ -318,6 +318,39 @@ describe('focused criterion review', () => {
     }
   });
 
+  // Run c6193f29 (2026-12-01): the remediation repaired a failing suite, the
+  // host recorded three passing ones, and the acceptor refused the delivery on
+  // the first pass's failure, quoted from the refusal left in `inputs`.
+  it('judges the pass after a refusal without the earlier pass\'s refusal, scope or landing', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueue(reply(missing, false));
+    ctx.llm.enqueue(reply(missing, false));
+    const refused = await acceptRootResult({ actor, task: { ...task, inputs: { data: 'original source data' } }, result, ctx,
+      floor: [], phaseCoverage: [], checklist, checklistOrigin: { source: 'user' } });
+    const answered = remediationTask({ ...task, inputs: { data: 'original source data' } },
+      { ...refused, reasoning: 'STALE_REFUSAL_SENTINEL' });
+    const followUp = { ...answered, inputs: { ...answered.inputs, rootRemediationScope: { instruction: 'STALE_SCOPE_SENTINEL' },
+      inheritedChecksNoLongerPassing: [{ id: 'i1', summary: 'STALE_LISTING_SENTINEL' }],
+      [DEPENDENCY_LANDING_INPUT]: { notStarted: [], instruction: 'complete it', checks: [{ status: 'failed', details: 'STALE_LANDING_SENTINEL' }] } } };
+    expect(answered.inputs?.['rootAcceptanceRefusal']).toBe('STALE_REFUSAL_SENTINEL');
+    const second = makeCtx();
+    second.llm.enqueue(reply(met));
+    second.llm.enqueue(reply(met));
+    const accepted = await acceptRootResult({ actor, task: followUp, result, ctx: second, floor: [], phaseCoverage: [],
+      checklist, checklistOrigin: { source: 'user' } });
+    expect(accepted.approved).toBe(true);
+    expect(second.llm.calls).toHaveLength(2);
+    for (const call of second.llm.calls) {
+      for (const stale of ['STALE_REFUSAL_SENTINEL', 'STALE_SCOPE_SENTINEL', 'STALE_LANDING_SENTINEL', 'rootAcceptanceRefusal'])
+        expect(call.userContent).not.toContain(stale);
+      expect(call.userContent).toContain('original source data');
+    }
+    // The acceptor reads the typed inherited block, never the earlier listing.
+    expect(second.llm.calls[0]?.userContent).not.toContain('STALE_LISTING_SENTINEL');
+    // The planner of that pass still reads all three.
+    expect(followUp.inputs).toHaveProperty('rootAcceptanceRefusal');
+  });
+
   it('does not add paid checks to a drafted or landed delivery', async () => {
     for (const mode of ['drafted', 'landed'] as const) {
       const ctx = makeCtx();

@@ -99,7 +99,9 @@ export const DEPENDENCY_LANDING_INPUT = 'rootDependencyLanding';
  * The host's inputs about THIS run's earlier pass: its refusal, the scope
  * drawn from it, and a dependency landing's failing checks. A report-blind
  * reviewer (`reviewAcceptanceCriteria`, `textReviewReference`) must see none
- * of them; it judges the work, never what an earlier verdict said of it. One
+ * of them; it judges the work, never what an earlier verdict said of it. The
+ * root acceptor of the pass that answers them neither (run c6193f29,
+ * 2026-12-01: it repeated a repaired suite failure from the refusal). One
  * list, because the two reviewers kept hand-copied ones and the dependency
  * landing's key reached neither (review G1, 2026-10-16).
  */

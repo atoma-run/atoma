@@ -7,6 +7,7 @@ import type { CriterionJudgement, Result, RunContext, Task } from '../core/types
 import { modelForTier } from '../core/models.js';
 import type { DeliveryKind } from '../contracts/taskExecution.js';
 import { RUN_ACTORS } from '../contracts/runActors.js';
+import { REMEDIATION_INPUTS } from '../contracts/runLanding.js';
 import { establishesDomInteraction, fileReadsNeedingReadback, renderBrowserInputs, renderObservation, supersededFileReads } from '../contracts/attestation.js';
 import type { AcceptanceInfo, PhaseCoverageRecord, ProofFloor } from '../contracts/depthRouting.js';
 import { buildResultGateEnv, renderResultGateFindings, runResultGates } from './resultGates.js';
@@ -28,6 +29,7 @@ import {
   recordedChecks,
   renderInheritedChecksBlock,
   baselineEstablishedNothing,
+  EARLIER_LISTED_INPUT,
   type InheritedChecksReport,
   type InheritedJudgement,
   type ShownInheritedItem,
@@ -614,9 +616,21 @@ async function acceptRootResultInternal(args: {
     ...((result.unfinishedPhases?.length ?? 0) > blockedCount ? [LANDED_RESULT_GUIDANCE] : []),
     ...(blockedCount > 0 ? [DEPENDENCY_LANDING_GUIDANCE] : []),
   ].join('\n\n');
+  // The acceptor judges the delivery, never what the earlier pass said of it:
+  // the refusal a remediation answers stays in `inputs` for its planner, and
+  // printed there it reads as a present fact. Run c6193f29 (2026-12-01)
+  // repaired a failing suite, the host recorded three passing ones, and the
+  // acceptor refused on the first failure, quoted from this field; a label
+  // calling it historical did not stop that
+  // (records/incidents/stale-root-refusal-2026-12-01.md). The typed channels
+  // stay: `previousAcceptance` for inherited checks (the raw listing goes
+  // too), the result's own landing and parent tests.
+  const acceptorInputs = { ...task.inputs };
+  for (const key of [...REMEDIATION_INPUTS, EARLIER_LISTED_INPUT]) delete acceptorInputs[key];
+  const acceptorTask: Task = task.inputs ? { ...task, inputs: acceptorInputs } : task;
   const reviewRoot = (reconciliation = '') => llmVerdict({
     ctx, model: modelForTier(args.delivery === 'text' ? 2 : 1), supervisorName: RUN_ACTORS.root.name, supervisorTier: RUN_ACTORS.root.tier,
-    subject: 'RESULT', child: actor, task,
+    subject: 'RESULT', child: actor, task: acceptorTask,
     ...(textReference ? { independentTextReference: textReference } : {}),
     requireComplete: reconciliation !== '',
     payload: { output: result.output, summary: result.summary, producedBy: result.producedBy },

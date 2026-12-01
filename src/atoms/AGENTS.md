@@ -109,7 +109,7 @@ Neighbours:
   missing, duplicate or unexplained judgments mean an incomplete review,
   never approval or a claimed implementation defect. Transport cancellation
   still propagates. Drafted lists, text and landings keep their existing paths.
-  A holistic refusal also receives this inventory, so remediation hears all
+  The acceptor of the pass after a refusal reads the task without `REMEDIATION_INPUTS` and the earlier inherited listing (the planner's): run c6193f29 repaired a failing parent suite and was refused on it, quoted from `rootAcceptanceRefusal`; labelling it historical was not enough ([replay](../../records/incidents/stale-root-refusal-2026-12-01.md)). A holistic refusal also receives this inventory, so remediation hears all
   criterion gaps together; a focused approval cannot override that refusal.
   When all focused items pass but the global verdict explicitly judged a
   criterion unmet, with no inherited-check finding to preserve, one tool-free L1 reread resolves the disagreement against
