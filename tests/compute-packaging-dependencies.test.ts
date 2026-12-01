@@ -10,7 +10,7 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 it('ships exactly the reviewed adapter sources in the integrity-locked npm archive', () => {
-  const archive = 'scripts/compat/atoma-legacy-glob-1.0.0.tgz';
+  const archive = 'scripts/compat/atoma-legacy-glob-1.0.1.tgz';
   expect(execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split(/\r?\n/).sort())
     .toEqual(['package/index.cjs', 'package/package.json']);
   for (const name of ['index.cjs', 'package.json']) {
