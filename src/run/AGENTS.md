@@ -252,7 +252,7 @@ Neighbours:
   no snapshot row. Transfer reservations protect bytes against concurrent
   pruning for 30 minutes; attachment verifies the claimed checkpoint/owner,
   digest and reservation inside the boundary transaction. Network waits never
-  hold that transaction. Expired reservations and orphaned bytes are pruned.
+  hold that transaction. Expired reservations and orphaned bytes are pruned, the bytes in bounded transactions (`CHECKPOINT_PRUNE_BATCH_ROWS`): one transaction held the store's write lock 6.9 s on production and cost run 8fcc5eb3 its device (2026-12-01).
 - Sequential checkpoints can seal through the workspace capability after
   process drain. Stable bytes are spooled privately on the execution host,
   streamed in bounded chunks and attached atomically; release verifies the

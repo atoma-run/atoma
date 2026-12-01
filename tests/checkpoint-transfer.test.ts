@@ -8,7 +8,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CHECKPOINT_CHUNK_BYTES } from '../src/contracts/checkpointTransfer.js';
-import { checkpointWorkspaceDigest, restoreCheckpointWorkspace, hashCheckpointEntry, type SnapshotEntry } from '../src/run/checkpointWorkspace.js';
+import { checkpointWorkspaceDigest, restoreCheckpointWorkspace, hashCheckpointEntry, pruneCheckpointWorkspaceSnapshots,
+  initializeCheckpointWorkspaces, CHECKPOINT_PRUNE_BATCH_ROWS, type SnapshotEntry } from '../src/run/checkpointWorkspace.js';
 import { captureCheckpointExport, storedCheckpointExport } from '../src/run/checkpointExport.js';
 import { localWorkspaceRuntime } from '../src/run/workspaceRuntime.js';
 import { restoreWorkspaceExport } from '../src/run/workspaceImport.js';
@@ -167,4 +168,41 @@ it('restores stored bytes through bounded export queries without holding a SQLit
     },
   }, false);
   expect(checkpointWorkspaceDigest(target)).toBe(digest);
+});
+
+// Production, 2026-12-01: one transaction for the whole prune held the store's
+// write lock for 6.9 s, a Compute heartbeat waited out the busy timeout behind
+// it, and run 8fcc5eb3 lost its device.
+it('prunes unreferenced snapshot bytes in bounded transactions that another writer can interleave', () => {
+  const { root } = fixture();
+  const path = join(root, 'store.db');
+  const db = new Database(path); databases.push(db);
+  db.pragma('journal_mode = WAL');
+  initializeCheckpointWorkspaces(db);
+  db.exec('CREATE TABLE run_initial_states (run_id TEXT PRIMARY KEY, snapshot TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)');
+  const file = db.prepare("INSERT INTO run_checkpoint_files (snapshot,path,kind,mode,content) VALUES (?,?,'file',420,?)");
+  const rows = CHECKPOINT_PRUNE_BATCH_ROWS * 2 + 10;
+  db.transaction(() => {
+    for (const id of ['kept', 'dropped']) db.prepare('INSERT INTO run_checkpoint_snapshots (id,digest) VALUES (?,?)').run(id, id);
+    db.prepare("INSERT INTO run_initial_states (run_id,snapshot,payload) VALUES ('r','kept','{}')").run();
+    for (let i = 0; i < rows; i += 1) file.run('dropped', `f${i}`, Buffer.alloc(64, i));
+    for (let i = 0; i < 3; i += 1) file.run('kept', `f${i}`, Buffer.from('kept'));
+    file.run('orphan-of-an-interrupted-pass', 'f', Buffer.from('x'));
+  })();
+  const other = new Database(path); databases.push(other);
+  other.pragma('busy_timeout = 0');
+  other.exec('CREATE TABLE IF NOT EXISTS beats (n INTEGER)');
+  const remaining = () => (db.prepare("SELECT count(*) AS n FROM run_checkpoint_files WHERE snapshot<>'kept'").get() as { n: number }).n;
+  const seen: number[] = [];
+  pruneCheckpointWorkspaceSnapshots(db, () => {
+    expect(db.inTransaction).toBe(false);
+    // A writer with no patience gets the lock between two batches.
+    other.transaction(() => other.prepare('INSERT INTO beats VALUES (1)').run()).immediate();
+    seen.push(remaining());
+  });
+  expect(seen).toEqual([rows + 1 - CHECKPOINT_PRUNE_BATCH_ROWS, rows + 1 - 2 * CHECKPOINT_PRUNE_BATCH_ROWS]);
+  expect(remaining()).toBe(0);
+  expect(db.prepare('SELECT id FROM run_checkpoint_snapshots').all()).toEqual([{ id: 'kept' }]);
+  expect((db.prepare("SELECT count(*) AS n FROM run_checkpoint_files WHERE snapshot='kept'").get() as { n: number }).n).toBe(3);
+  expect((other.prepare('SELECT count(*) AS n FROM beats').get() as { n: number }).n).toBe(2);
 });

@@ -3,6 +3,7 @@ import { readComputeToolResult } from '../launcher/computeToolResult.js';
 import type { ComputeResume } from '../contracts/computeTransport.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { isSqliteBusy } from '../core/storePressure.js';
 import { recordComputeDiagnostic, computeErrorCode, computeFailure, type ComputeCloseReason, type ComputeDiagnostic } from '../contracts/computeDiagnostics.js';
 import { computePreviewCommandSchema, computePreviewIdentitySchema, type ComputePreviewIdentity, type ComputePreviewCommand, type ComputePreviewReply } from '../contracts/computePreview.js';
 import { computeRetrievalCommandSchema, type ComputeRetrievalCommand, type ComputeRetrievalReply } from '../contracts/computeRetrieval.js';
@@ -150,7 +151,13 @@ export class ComputeConnection {
       }
       if (frame.kind === 'heartbeat') {
         if (frame.id <= this.heartbeatId) throw new Error('Replayed heartbeat');
-        this.devices.heartbeat(this.credential, this.session);
+        // A beat that waited out the store's busy timeout is a missed lease
+        // renewal, not a bad frame: the lease is twelve beats long and the
+        // next one renews it. Closing here ended run 8fcc5eb3 on another
+        // process's 6.9 s write (2026-12-01). The device still gets its
+        // answer; every other store failure closes as before.
+        try { this.devices.heartbeat(this.credential, this.session); }
+        catch (error) { if (!isSqliteBusy(error)) throw error; }
         this.heartbeatId = frame.id;
         this.lastHeartbeatAt = performance.now();
         this.send({ kind: 'heartbeat', id: frame.id });

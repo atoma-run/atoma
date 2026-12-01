@@ -207,8 +207,21 @@ export class CheckpointWorkspaceWriter {
   }
 }
 
-/** Shared byte GC, including stores which have never created a resumable checkpoint. */
-export function pruneCheckpointWorkspaceSnapshots(db: Database.Database): void {
+/** Rows of file bytes one pruning transaction removes: about 4 MiB at the measured mean of 16 KiB a row. */
+export const CHECKPOINT_PRUNE_BATCH_ROWS = 256;
+
+/**
+ * Shared byte GC, including stores which have never created a resumable checkpoint.
+ *
+ * The bytes go in bounded transactions. One transaction for everything held
+ * the store's write lock for 6.9 s and 7.0 s on production (2026-12-01, a
+ * 674 MB store): the second time a Compute heartbeat waited out the busy
+ * timeout behind it and run 8fcc5eb3 lost its device. The first transaction
+ * drops the unreferenced snapshot rows, which makes their files orphans no
+ * reader can reach; the orphans then leave a batch at a time, and a pass cut
+ * short leaves orphans the next pass removes.
+ */
+export function pruneCheckpointWorkspaceSnapshots(db: Database.Database, betweenBatches?: () => void): void {
   initializeCheckpointWorkspaces(db);
   const has = (name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
   const references = ['SELECT snapshot FROM run_checkpoint_transfers'];
@@ -216,10 +229,12 @@ export function pruneCheckpointWorkspaceSnapshots(db: Database.Database): void {
   if (has('run_checkpoints')) references.push("SELECT json_extract(payload,'$.snapshotId') FROM run_checkpoints WHERE state<>'finished' AND json_extract(payload,'$.snapshotId') IS NOT NULL");
   db.transaction(() => {
     db.prepare('DELETE FROM run_checkpoint_transfers WHERE expires_at<=?').run(Date.now());
-    const unreferenced = `SELECT id FROM run_checkpoint_snapshots WHERE id NOT IN (${references.join(' UNION ')})`;
-    db.exec(`DELETE FROM run_checkpoint_files WHERE snapshot IN (${unreferenced});
-      DELETE FROM run_checkpoint_snapshots WHERE id IN (${unreferenced});
-      DELETE FROM run_checkpoint_files WHERE snapshot NOT IN (SELECT id FROM run_checkpoint_snapshots)
-        AND snapshot NOT IN (SELECT snapshot FROM run_checkpoint_transfers)`);
+    db.exec(`DELETE FROM run_checkpoint_snapshots WHERE id NOT IN (${references.join(' UNION ')})`);
   }).immediate();
+  const orphans = db.prepare(`DELETE FROM run_checkpoint_files WHERE rowid IN (
+    SELECT rowid FROM run_checkpoint_files WHERE snapshot NOT IN (SELECT id FROM run_checkpoint_snapshots)
+      AND snapshot NOT IN (SELECT snapshot FROM run_checkpoint_transfers) LIMIT ?)`);
+  const batch = db.transaction(() => orphans.run(CHECKPOINT_PRUNE_BATCH_ROWS).changes);
+  // The lock is free between batches; `betweenBatches` lets a test see that.
+  while (batch.immediate() === CHECKPOINT_PRUNE_BATCH_ROWS) betweenBatches?.();
 }

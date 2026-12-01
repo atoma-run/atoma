@@ -40,7 +40,7 @@ and project archival fence assignments in the same database transaction, so
 restoring access cannot resurrect old work. The opt-in `computeGateway`/`computeConnection` adapter requires verified TLS
 provenance, bounded frames and one outstanding workspace command. Browser
 pairing requires current identity, one-use consent, exact origin and app-secret
-proof. Every dispatch, result and heartbeat rechecks authority. `computeDispatch`
+proof. Every dispatch, result and heartbeat rechecks authority; a heartbeat whose lease renewal meets a busy store is answered and renews on the next beat, never closed as `invalid-frame` (run 8fcc5eb3, 2026-12-01). `computeDispatch`
 bridges the existing host child to that connection. Terminal channel loss aborts host orchestration;
 no command is executed twice. Its product-store journal preserves incomplete delivery
 across server restart. Finalization (automatic or explicit) binds a fresh

@@ -115,6 +115,24 @@ it('authenticates over TLS and round-trips the private workspace command with a 
   expect(await result).toEqual({ method: 'prepare', value: null });
 });
 
+// Production, 2026-12-01: a heartbeat that waited out the store's busy timeout
+// closed the connection as `invalid-frame` and run 8fcc5eb3 lost its device.
+it('answers a heartbeat whose lease renewal met a busy store, and still closes on any other store failure', async () => {
+  const f = await connected();
+  const renew = vi.spyOn(devices, 'heartbeat');
+  try {
+    renew.mockImplementationOnce(() => { throw Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' }); });
+    const missed = message(f.ws); f.ws.send(JSON.stringify({ kind: 'heartbeat', id: 1 }));
+    expect(await missed).toEqual({ kind: 'heartbeat', id: 1 });
+    const renewed = message(f.ws); f.ws.send(JSON.stringify({ kind: 'heartbeat', id: 2 }));
+    expect(await renewed).toEqual({ kind: 'heartbeat', id: 2 });
+    expect(f.ws.readyState).toBe(WebSocket.OPEN);
+    renew.mockImplementationOnce(() => { throw new Error('disk I/O error'); });
+    const closed = once(f.ws, 'close'); f.ws.send(JSON.stringify({ kind: 'heartbeat', id: 3 }));
+    await closed;
+  } finally { renew.mockRestore(); }
+});
+
 it('keeps an admitted device connected during preparation while idle devices move to the new executor', async () => {
   const f = await connected();
   expect(f.peer.executing()).toBe(false); // Assigned in SQLite, not bound to the tool driver yet.
