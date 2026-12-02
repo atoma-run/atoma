@@ -1007,9 +1007,9 @@ export const VERDICT_REFORMAT_MAX_CHARS = 24_000;
  * `validate-*` prompts by layout). Null when the reply is too long to resend,
  * the run is cancelled, or the repair does not parse either.
  */
-async function reformatVerdict(args: {
+export async function reformatVerdict(args: {
   ctx: RunContext; model: string; params?: GenerationParams; supervisorName: string; supervisorTier: Tier;
-  child: { name: string; tier: Tier }; subject: 'PLAN' | 'RESULT'; jevExcluded?: 'parent-suite' | 'delegation-review';
+  child?: { name: string; tier: Tier }; subject: 'PLAN' | 'RESULT'; jevExcluded?: 'parent-suite' | 'delegation-review';
 }, text: string): Promise<ReturnType<typeof parseVerdict> | null> {
   if (text.length > VERDICT_REFORMAT_MAX_CHARS || args.ctx.signal.aborted) return null;
   try {
@@ -1021,7 +1021,7 @@ async function reformatVerdict(args: {
       signal: AbortSignal.any([args.ctx.signal, AbortSignal.timeout(60_000)]),
       role: 'verdict-repair',
       actor: { name: args.supervisorName, tier: args.supervisorTier },
-      child: { name: args.child.name, tier: args.child.tier },
+      ...(args.child ? { child: { name: args.child.name, tier: args.child.tier } } : {}),
       subject: args.subject,
       ...(args.jevExcluded ? { jevExcluded: args.jevExcluded } : {}),
     });

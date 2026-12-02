@@ -3,10 +3,11 @@ import { RUN_ACTORS } from '../contracts/runActors.js';
 import { REMEDIATION_INPUTS } from '../contracts/runLanding.js';
 import type { CriterionJudgement, Result, RunContext, Task } from '../core/types.js';
 import { modelForTier } from '../core/models.js';
-import { parseVerdict } from './json.js';
+import { parseVerdict, unwrapSoleFence } from './json.js';
 import { WEB_DELIVERY_GUIDANCE, ASSERTION_EVIDENCE_GUIDANCE, STATEFUL_EVIDENCE_REVIEW } from './prompts.js';
 import { taskContextLines } from './taskContext.js';
 import { completeEvidenceReview } from './evidenceReading.js';
+import { reformatVerdict } from './verdict.js';
 
 /** Keep the scope small without classifying requirements by vocabulary. */
 const CRITERIA_PER_REVIEW = 2;
@@ -65,9 +66,22 @@ export async function reviewAcceptanceCriteria(args: {
     // The recording client retains the raw response and usage. Never salvage
     // an incomplete verdict into approval or retry tools to repair its format.
     if (response.stopReason !== 'end_turn') { incomplete('response did not finish'); return { criteria, refusals }; }
+    // A finished reply that did not parse gets the acceptor's own tool-free
+    // reformat turn, which re-emits the same decision and reads no evidence.
+    // Run 81a243ed (2026-12-02): every batch judged its criteria met, two
+    // quoted a source excerpt in a fence before the verdict, and the run was
+    // refused on "invalid verdict JSON" after a delivery nothing disputed.
     let verdict;
     try { verdict = parseVerdict(response.text); }
-    catch { incomplete('invalid verdict JSON'); return { criteria, refusals }; }
+    catch {
+      // A reply that IS one JSON document and fails the schema lacks content,
+      // which no reformat may supply: only a reply that is not JSON is re-emitted.
+      const wellFormed = (() => { try { JSON.parse(unwrapSoleFence(response.text)); return true; } catch { return false; } })();
+      const repaired = wellFormed ? null : await reformatVerdict({ ctx: args.ctx, model: modelForTier(1), supervisorName: RUN_ACTORS.criteria.name,
+        supervisorTier: RUN_ACTORS.criteria.tier, subject: 'RESULT' }, response.text);
+      if (repaired === null) { incomplete('invalid verdict JSON'); return { criteria, refusals }; }
+      verdict = repaired;
+    }
     // The evidence lists the whole checklist, so a batch reviewer may also
     // judge items of OTHER batches. Those are judged in their own batch and
     // are dropped here, never counted. Runs 299627a9 and cb3843c6 (2026-10-09)

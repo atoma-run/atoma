@@ -183,6 +183,57 @@ describe('focused criterion review', () => {
     expect(reviewed.criteria.every(c => !c.met && c.reason?.includes('no implementation defect'))).toBe(true);
   });
 
+  // Run 81a243ed (2026-12-02): two batches judged their criteria met, quoted a
+  // stylesheet excerpt in a fence before the verdict, and the delivery was
+  // refused on "invalid verdict JSON". The first brace of the reply is CSS.
+  const WRAPPED = [
+    'Based on the host-supplied evidence, both criteria hold.',
+    '```css',
+    '.chart-year-label { font-size: 12px; }',
+    '@media (max-width: 600px) {',
+    '  .chart-year-label { font-size: 10px; }',
+    '}',
+    '```',
+    'Year labels at positions [8.3%, 25%] are visible.',
+    '```json',
+    JSON.stringify({ approved: true, reasoning: 'Both criteria verified.', criteria: met }, null, 2),
+    '```',
+  ].join('\n');
+
+  it('re-emits a prose-wrapped verdict once, tool-free, and keeps its decision', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueue({ ...reply(met), text: WRAPPED });
+    ctx.llm.enqueue(reply(met));
+    const reviewed = await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: 'host evidence' });
+    expect(reviewed).toMatchObject({ approved: true, reasoning: '' });
+    expect(ctx.llm.calls).toHaveLength(2);
+    const repair = ctx.llm.calls[1];
+    expect(repair?.role).toBe('verdict-repair');
+    expect(repair?.actor?.name).toBe('run-criteria');
+    expect(repair?.tools).toBeUndefined();
+    expect(repair?.userContent).toContain(JSON.stringify(WRAPPED));
+    expect(repair?.userContent).not.toContain('host evidence');
+  });
+
+  it('keeps a refusal a refusal through the reformat, and an unrepaired reply incomplete', async () => {
+    const unmet = met.map((j, index) => index === 0 ? { ...j, met: false, reason: 'The required assertion is absent.' } : j);
+    const refused = makeCtx();
+    refused.llm.enqueue({ ...reply(met), text: WRAPPED });
+    refused.llm.enqueue(reply(unmet, false));
+    const kept = await reviewAcceptanceCriteria({ ctx: refused, task, checklist, evidence: '' });
+    expect(kept.approved).toBe(false);
+    expect(kept.reasoning).toContain('required assertion is absent');
+    for (const second of [{ ...reply(met), text: 'still not json' }, { ...reply(met), stopReason: 'max_tokens' as const }]) {
+      const ctx = makeCtx();
+      ctx.llm.enqueue({ ...reply(met), text: WRAPPED });
+      ctx.llm.enqueue(second);
+      const reviewed = await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' });
+      expect(reviewed.approved).toBe(false);
+      expect(reviewed.reasoning).toContain('invalid verdict JSON');
+      expect(ctx.llm.calls).toHaveLength(2);
+    }
+  });
+
   // Runs 299627a9 and cb3843c6 (2026-10-09): the evidence lists the whole
   // checklist, the batch {c1, c2} answered c1, c2 and c3, all met, and each run
   // replayed its whole workflow on "Criterion review incomplete".
