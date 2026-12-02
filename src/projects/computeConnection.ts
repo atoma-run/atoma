@@ -49,6 +49,8 @@ export class ComputeConnection {
   private readonly helloDeadline: ReturnType<typeof setTimeout>;
   private readonly tools = new Map<number, { method: ComputeToolCommand['method']; execution: ComputeExecution; resolve: (result: unknown) => void; reject: (error: Error) => void; startedAt: number; timer: ReturnType<typeof setTimeout> }>();
   private previewIdentity?: ComputePreviewIdentity;
+  /** Stream traffic that timed out here; its late answer is dropped, not a protocol error. */
+  private readonly expiredPreviews = new Set<number>();
   private readonly previews = new Map<number, { identity: ComputePreviewIdentity; method: ComputePreviewCommand['method'];
     resolve(value: ComputePreviewReply): void; reject(error: Error): void; startedAt: number; timer: ReturnType<typeof setTimeout> }>();
   private retrieval?: { id: number; execution: ComputeExecution; method: ComputeRetrievalCommand['method'];
@@ -178,6 +180,7 @@ export class ComputeConnection {
         clearTimeout(binding.timer); this.binding = undefined; binding.resolve(); return;
       }
       if (frame.kind === 'preview-result') {
+        if (this.expiredPreviews.delete(frame.response.id)) return;
         const pending = this.previews.get(frame.response.id);
         if (!pending || JSON.stringify(frame.identity) !== JSON.stringify(pending.identity)) throw new Error('Unexpected preview result');
         this.devices.authorizePreview(this.session, pending.identity.runId);
@@ -277,7 +280,17 @@ export class ComputeConnection {
       } else if (JSON.stringify(this.previewIdentity) !== JSON.stringify(identity)) throw new Error('Compute preview generation unavailable');
       const frame = { kind: 'preview-command' as const, id: ++this.next, identity, command };
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => this.close('preview-timeout'), this.timeoutMs); timer.unref();
+        // Unanswered stream traffic loses that stream, not the connection: the
+        // same socket carries a run in flight, and a relay that never answers
+        // an `end` stopped one (2026-12-02, run e929f26d). A start or stop
+        // leaves the device's preview state unknown and still closes.
+        const timer = setTimeout(() => {
+          if (command.method === 'start' || command.method === 'stop') { this.close('preview-timeout'); return; }
+          this.previews.delete(frame.id);
+          this.expiredPreviews.add(frame.id);
+          if (this.expiredPreviews.size > 256) this.expiredPreviews.delete(this.expiredPreviews.values().next().value!);
+          reject(new Error('Compute preview unavailable'));
+        }, this.timeoutMs); timer.unref();
         this.previews.set(frame.id, { identity, method: command.method, resolve, reject, startedAt: performance.now(), timer });
         try { this.send(frame); } catch (error) { this.close('send-error', { failure: computeFailure(error), errorCode: computeErrorCode(error) }); }
       });

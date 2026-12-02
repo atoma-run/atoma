@@ -1129,6 +1129,42 @@ it('relays previews independently and invalidates pending traffic on device revo
   } finally { finish?.(); await client.close(); }
 });
 
+// 2026-12-02, run e929f26d: three preview stream `end`s the device never
+// answered timed out the whole connection and stopped the run it carried.
+it('loses the stream, not the connection, when preview traffic is never answered, and drops its late answer', async () => {
+  const owner = actor(), paired = pairing(owner), p = project(owner);
+  devices.grantProject(owner, paired.deviceId, p.projectId, true);
+  devices.setProjectTarget(owner, p.projectId, { target: { kind: 'customer-device', deviceId: paired.deviceId }, expected: { kind: 'hosted' } });
+  const runId = run(owner, p.projectId);
+  projects.transitionProjectRun({ orgId: owner.orgId, projectRunId: runId, from: 'queued', to: 'running' });
+  let answer!: () => void;
+  const ending = vi.fn();
+  const client = await connectComputeWorkspace({ url, credential: paired.credential, machineId: paired.deviceId, capabilities,
+    ca: readFileSync(join(root, 'cert'), 'utf8'), stopWorkloads: async () => {},
+    preview: async (_identity, command) => {
+      if (command.method === 'start') return { method: 'start', value: { kind: 'static', entry: 'index.html', imageDigest } };
+      if (command.method === 'end') { ending(); await new Promise<void>(resolve => { answer = resolve; }); return { method: 'end', value: null }; }
+      if (command.method === 'connect') return { method: 'connect', value: randomUUID() };
+      throw new Error('Unexpected preview command');
+    },
+    assign: async () => ({ execute: async () => ({ method: 'validate-sources', value: null }) }) });
+  try {
+    const peer = peers.at(-1)!, identity = { runId, generation: 1, instanceId: randomUUID() };
+    const execution = { runId, generation: devices.assign(owner, client.session, runId, resources).generation };
+    await peer.bind(execution);
+    await peer.requestPreview(identity, { method: 'start', source: 'in-flight', mode: 'app', copyMaxBytes: 1024, allowedHosts: [], attribution: true, hardMs: 60_000 });
+    (peer as unknown as { timeoutMs: number }).timeoutMs = 150;
+    await expect(peer.requestPreview(identity, { method: 'end', stream: randomUUID() })).rejects.toThrow('Compute preview unavailable');
+    expect(ending).toHaveBeenCalledOnce();
+    (peer as unknown as { timeoutMs: number }).timeoutMs = 120_000;
+    await expect(peer.request(execution, { method: 'validate-sources' })).resolves.toMatchObject({ method: 'validate-sources' });
+    answer();
+    await expect(peer.requestPreview(identity, { method: 'connect' })).resolves.toMatchObject({ method: 'connect' });
+    await expect(peer.request(execution, { method: 'validate-sources' })).resolves.toMatchObject({ method: 'validate-sources' });
+    expect(devices.inspect(owner, paired.deviceId).assignment?.state).not.toBe('indeterminate');
+  } finally { answer?.(); await client.close(); }
+});
+
 // 2026-10-23, Attica 84ae80d1: a refused preview start kept the connection's
 // preview identity, and every later start answered `busy` until the device
 // reconnected. The classification signal is hello-only: never stored, so an

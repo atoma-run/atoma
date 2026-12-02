@@ -45,7 +45,13 @@ export class ComputePreviewPipe {
   }
   async end(): Promise<void> {
     if (this.writing) throw new Error('Preview write pending');
-    await new Promise<void>(resolve => this.child.stdin.end(resolve));
+    const stdin = this.child.stdin;
+    // A relay that already exited has a destroyed stdin, and `end(callback)`
+    // on a destroyed stream never calls back. Unanswered, three such ends
+    // timed out the whole Compute connection and stopped the run it carried
+    // (2026-12-02, run e929f26d).
+    if (this.closed || this.ended || stdin.destroyed || stdin.writableEnded) return;
+    await new Promise<void>(resolve => { stdin.once('close', resolve); this.child.once('close', resolve); stdin.end(resolve); });
   }
   close(): void {
     if (this.closed) return;

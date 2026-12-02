@@ -166,3 +166,26 @@ it('reclaims an abandoned relay slot on idle expiry and wakes a pending read', a
     await expect(pipe.write(Buffer.from('later').toString('base64'))).rejects.toThrow('unavailable');
   } finally { pipe.close(); vi.useRealTimers(); }
 });
+
+// 2026-12-02, run e929f26d: `stdin.end(callback)` on the destroyed stdin of a
+// relay that had already exited never called back, so the `end` was never
+// answered and the server timed the whole connection out.
+it('answers an end for a relay that has already exited', async () => {
+  const child = spawn(process.execPath, ['-e', ''], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const pipe = new ComputePreviewPipe(child);
+  try {
+    await new Promise<void>(resolve => child.once('close', () => resolve()));
+    expect(child.stdin.destroyed).toBe(true);
+    await expect(Promise.race([pipe.end().then(() => 'answered'), new Promise(resolve => setTimeout(() => resolve('hung'), 2000))])).resolves.toBe('answered');
+  } finally { pipe.close(); }
+});
+
+it('answers an end when the relay exits while its input is still closing', async () => {
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume(); process.stdin.on("end", () => process.exit(0))'], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const pipe = new ComputePreviewPipe(child);
+  try {
+    await pipe.write(Buffer.from('x').toString('base64'));
+    await expect(Promise.race([pipe.end().then(() => 'answered'), new Promise(resolve => setTimeout(() => resolve('hung'), 5000))])).resolves.toBe('answered');
+    await expect(pipe.end()).resolves.toBeUndefined();
+  } finally { pipe.close(); }
+});
