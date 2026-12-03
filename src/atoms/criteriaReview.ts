@@ -7,7 +7,7 @@ import { parseVerdict, unwrapSoleFence } from './json.js';
 import { WEB_DELIVERY_GUIDANCE, ASSERTION_EVIDENCE_GUIDANCE, STATEFUL_EVIDENCE_REVIEW } from './prompts.js';
 import { taskContextLines } from './taskContext.js';
 import { completeEvidenceReview } from './evidenceReading.js';
-import { reformatVerdict } from './verdict.js';
+import { reformatVerdict, RESULT_VERDICT_PARAMS } from './verdict.js';
 
 /** Keep the scope small without classifying requirements by vocabulary. */
 const CRITERIA_PER_REVIEW = 2;
@@ -54,7 +54,7 @@ export async function reviewAcceptanceCriteria(args: {
         'HOST-SUPPLIED EVIDENCE (not a candidate success report):', context, block].filter(Boolean).join('\n'),
       request: {
       model: modelForTier(1), systemPrompt: CRITERIA_REVIEW_PROMPT,
-      params: { temperature: 0, maxTokens: 2048 }, signal: args.ctx.signal,
+      params: RESULT_VERDICT_PARAMS, signal: args.ctx.signal,
       role: 'validate-result', actor: RUN_ACTORS.criteria, subject: 'RESULT',
       },
     });

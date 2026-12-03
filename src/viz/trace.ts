@@ -63,6 +63,12 @@ export interface VizLlmEvent {
    */
   effort?: 'low' | 'medium' | 'high';
   /**
+   * The effort the transport SENT, when it reports one (the Claude CLI, since
+   * 2026-12-03). Present without `effort` when the transport applied the
+   * request's `uncappedEffort`: a result verdict on Sonnet or Opus.
+   */
+  servedEffort?: 'low' | 'medium' | 'high';
+  /**
    * A validation Decision is never asked about by policy (a delegation-contract
    * review, a RESULT under a parent-owned suite), from the request stamp. The
    * calibration counts it apart. Since 2026-10-16.

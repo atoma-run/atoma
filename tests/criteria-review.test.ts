@@ -7,6 +7,7 @@ import { reviewAcceptanceCriteria } from '../src/atoms/criteriaReview.js';
 import { phaseCriteriaOf } from '../src/contracts/acceptanceChecklist.js';
 import { DEPENDENCY_LANDING_INPUT, remediationTask } from '../src/run/depth.js';
 import { textReviewReference } from '../src/atoms/textReview.js';
+import { RESULT_VERDICT_PARAMS } from '../src/atoms/verdict.js';
 import { acceptRootResult } from '../src/atoms/rootAcceptance.js';
 import { L1Atom } from '../src/atoms/L1Atom.js';
 import { markLanded } from '../src/atoms/dispatch.js';
@@ -39,6 +40,7 @@ describe('focused criterion review', () => {
     expect(reviewed).toMatchObject({ approved: true, criteria: met });
     expect(ctx.llm.calls).toHaveLength(1);
     expect(ctx.llm.calls[0]?.tools).toBeUndefined();
+    expect(ctx.llm.calls[0]?.params).toEqual(RESULT_VERDICT_PARAMS);
   });
 
   it.each(['missing', 'reason'] as const)('preserves a negative criterion and refusal with %s global reasoning', async form => {
@@ -328,6 +330,12 @@ describe('focused criterion review', () => {
     await textReviewReference(reference, followUp, checklist);
     expect(reference.llm.calls[0]!.userContent).toContain('original source data');
     expect(reference.llm.calls[0]!.userContent).not.toContain('LANDING_FAILURE_SENTINEL');
+    // A file delivery's root verdict and criteria reviews name the effort; the
+    // text reference is a derivation stamped validate-result and names none.
+    expect(ctx.llm.calls.length).toBeGreaterThan(0);
+    for (const call of ctx.llm.calls) expect(call.params).toEqual(RESULT_VERDICT_PARAMS);
+    expect(reference.llm.calls[0]!.role).toBe('validate-result');
+    expect(reference.llm.calls[0]!.params).toEqual({ temperature: 0, maxTokens: 4096 });
   });
 
   it('preserves explicit scoped refusal even when every item says met', async () => {

@@ -54,7 +54,7 @@ describe('cliEffortFor — the one generation lever the CLI transport has', () =
     expect(cliEffortFor(req)).toBe('medium');
   });
 
-  it('returns undefined when the caller did not pin effort (validators/prefilters)', () => {
+  it('returns undefined when the caller named no effort at all (plan reviews, prefilters)', () => {
     const req: LlmCompletionRequest = { ...base, model: PIN_SONNET, params: { maxTokens: 4000 } };
     expect(cliEffortFor(req)).toBeUndefined();
   });
@@ -66,6 +66,26 @@ describe('cliEffortFor — the one generation lever the CLI transport has', () =
       params: { effort: 'medium' },
     };
     expect(cliEffortFor(req)).toBeUndefined();
+  });
+
+  // maxTokens is advisory on this transport, so a call bounded by a small cap
+  // alone reasoned at the default depth (run c0bebc3d, 2026-12-03).
+  it('applies uncappedEffort on thinking aliases only, when no effort is pinned', () => {
+    const verdict: LlmCompletionRequest = { ...base, model: PIN_SONNET, role: 'validate-result', params: { temperature: 0, maxTokens: 2048, uncappedEffort: 'medium' } };
+    expect(cliEffortFor(verdict)).toBe('medium');
+    expect(cliEffortFor({ ...verdict, model: FALLBACK_OPUS })).toBe('medium');
+    expect(cliEffortFor({ ...verdict, model: PIN_HAIKU })).toBeUndefined();
+  });
+
+  it('lets a pinned effort win over uncappedEffort', () => {
+    expect(cliEffortFor({ ...base, model: PIN_SONNET, params: { effort: 'high', uncappedEffort: 'medium' } })).toBe('high');
+    expect(cliEffortFor({ ...base, model: PIN_SONNET, params: { effort: 'low', uncappedEffort: 'medium' } })).toBe('low');
+  });
+
+  // The role is a trace stamp, never a generation input: the text reference is
+  // stamped validate-result and must keep its unpinned call.
+  it.each(['validate-result', 'validate-plan', 'prefilter', 'plan', 'execute', 'verdict-repair', 'jev-audit'] as const)('reads nothing off the %s role', (role) => {
+    expect(cliEffortFor({ ...base, model: PIN_SONNET, role, params: { temperature: 0, maxTokens: 2048 } })).toBeUndefined();
   });
 });
 

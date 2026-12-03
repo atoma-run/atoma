@@ -6,6 +6,13 @@ export const generationParamsSchema = z.object({
   topP: z.number().optional(),
   /** Reasoning-depth hint; transport capability gates it, and planning pins medium. */
   effort: z.enum(['low', 'medium', 'high']).optional(),
+  /**
+   * The effort a transport sends when it cannot enforce `maxTokens` and
+   * `effort` is absent. Only the Claude CLI reads it: every other transport
+   * caps the reply and ignores this field. It reduces reasoning; it is not a
+   * cap. Set where a small `maxTokens` is the call's only bound.
+   */
+  uncappedEffort: z.enum(['low', 'medium', 'high']).optional(),
 });
 
 const lessonCommon = {

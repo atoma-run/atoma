@@ -547,6 +547,9 @@ describe('one common root acceptance, independent of phase credit', () => {
     const accepted = await acceptRootResult({ actor: new Actor(3), task, result, delivery: 'text', ctx, floor, phaseCoverage: [] });
     expect(accepted).toMatchObject({ approved: false, basis: 'validation-call' });
     expect(ctx.llm.calls[0]!.model).toBe(modelForTier(2));
+    // Tier-2 text reviews were not in the effort measurement: none names one.
+    expect(ctx.llm.calls).toHaveLength(2);
+    for (const call of ctx.llm.calls) expect(call.params).not.toHaveProperty('uncappedEffort');
   });
 
   it('does not turn a wrong or truncated independent reference into a mechanical refusal', async () => {

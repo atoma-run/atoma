@@ -633,6 +633,12 @@ export interface LlmCompletionResponse {
    */
   servedModel?: string;
   /**
+   * The reasoning effort the transport SENT, when it sent one. It differs
+   * from `params.effort` where a transport applies `params.uncappedEffort`
+   * (the Claude CLI); a transport that reports nothing leaves it absent.
+   */
+  servedEffort?: 'low' | 'medium' | 'high';
+  /**
    * Set by a tool loop, never by a model, when its iteration budget ran out
    * and `text` came from the forced tools-disabled finalization turn
    * (`BUDGET_EXHAUSTED_HINT`). The executor that ran the loop carries it onto

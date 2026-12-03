@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { L1Atom } from '../src/atoms/L1Atom.js';
-import { VERDICT_REFORMAT_MAX_CHARS, llmVerdict } from '../src/atoms/verdict.js';
+import { RESULT_VERDICT_PARAMS, VALIDATION_PARAMS, VERDICT_REFORMAT_MAX_CHARS, llmVerdict } from '../src/atoms/verdict.js';
 import { parseVerdict } from '../src/atoms/json.js';
 import { ValidationError } from '../src/core/errors.js';
 import { makeCtx, jsonText } from './helpers.js';
@@ -19,6 +19,31 @@ const REPAIRED = jsonText({ approved: false, reasoning: 'The report does not est
 const child = () => new L1Atom({ name: 'Water', ordinal: 1, systemPrompt: '', tools: [], params: {} });
 const judge = (ctx: ReturnType<typeof makeCtx>) => llmVerdict({ ctx, model: 'test', supervisorName: 'Guard', supervisorTier: 2,
   subject: 'RESULT', child: child(), task: { description: 'inspect the repository' }, payload: { output: 'x', summary: 'read files' } });
+
+describe('the effort a verdict names for a transport without an output cap', () => {
+  // Measured on result verdicts only (records/measurements/validator-effort-2026-12-03.md).
+  it('is set on a RESULT verdict and absent from a PLAN verdict', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueueText(jsonText({ approved: true, reasoning: 'ok' }));
+    await judge(ctx);
+    ctx.llm.enqueueText(jsonText({ approved: true, reasoning: 'ok' }));
+    await llmVerdict({ ctx, model: 'test', supervisorName: 'Guard', supervisorTier: 2, subject: 'PLAN', child: child(),
+      task: { description: 'inspect the repository' }, payload: { reasoning: 'r', proposedAction: 'read', expectedOutput: 'e' } });
+    expect(ctx.llm.calls[0]!.params).toEqual(RESULT_VERDICT_PARAMS);
+    expect(ctx.llm.calls[0]!.params).toMatchObject({ maxTokens: 2048, uncappedEffort: 'medium' });
+    expect(ctx.llm.calls[0]!.params).not.toHaveProperty('effort');
+    expect(ctx.llm.calls[1]!.params).toEqual(VALIDATION_PARAMS);
+    expect(VALIDATION_PARAMS).not.toHaveProperty('uncappedEffort');
+  });
+
+  it('gives way to the caller\'s own params', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueueText(jsonText({ approved: true, reasoning: 'ok' }));
+    await llmVerdict({ ctx, model: 'test', supervisorName: 'Guard', supervisorTier: 2, subject: 'RESULT', child: child(), params: VALIDATION_PARAMS,
+      task: { description: 'inspect the repository' }, payload: { output: 'x', summary: 'read files' } });
+    expect(ctx.llm.calls[0]!.params).toEqual(VALIDATION_PARAMS);
+  });
+});
 
 describe('a verdict reply that did not parse', () => {
   it('is the production shape the parser refuses', () => {

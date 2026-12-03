@@ -648,6 +648,21 @@ export const VALIDATION_SYSTEM_PROMPT = [
 export const VALIDATION_PARAMS: GenerationParams = { temperature: 0, maxTokens: 2048 };
 
 /**
+ * The params of a RESULT verdict on the validation model: `llmVerdict`'s
+ * default for that subject, and the focused criteria review's. The 2,048 cap
+ * bounds thinking and reply together where a transport enforces it; the
+ * Claude CLI cannot, and a result verdict on Sonnet there took 20 to 180
+ * seconds and up to 15,000 output tokens for a reply of a few hundred.
+ * `medium` is what the replay of 42 recorded verdicts supports; `low` approved
+ * half of what `medium` refused and made three of eleven criteria reviews
+ * refuse while judging every criterion met
+ * (records/measurements/validator-effort-2026-12-03.md). Plan reviews keep
+ * VALIDATION_PARAMS, and so do the reviews of a text delivery on tier 2:
+ * neither was on record to replay.
+ */
+export const RESULT_VERDICT_PARAMS: GenerationParams = { ...VALIDATION_PARAMS, uncappedEffort: 'medium' };
+
+/**
  * Cap on how much of an active skill's body is shown to the validator for
  * the adherence check. Recipes front-load their workflow steps, so a head
  * excerpt preserves what adherence is judged against while bounding the
@@ -1051,7 +1066,11 @@ export async function llmVerdict(args: {
     /** The host's fan-out finding on this reviewer's approval of the SAME plan, which this re-review answers (`fanOutChallengeNote`). */
     fanOutChallenged?: string;
   };
-  /** Defaults to VALIDATION_PARAMS; only the root delegation review passes its own (src/core/AGENTS.md). */
+  /**
+   * Defaults to RESULT_VERDICT_PARAMS for a RESULT and VALIDATION_PARAMS for a
+   * PLAN. The root delegation review passes its own (src/core/AGENTS.md), and
+   * the root review of a text delivery passes VALIDATION_PARAMS.
+   */
   params?: GenerationParams;
   ctx: RunContext;
   model: string;
@@ -1269,7 +1288,7 @@ export async function llmVerdict(args: {
   const request = {
     model: args.model,
     systemPrompt: VALIDATION_SYSTEM_PROMPT,
-    params: args.params ?? VALIDATION_PARAMS,
+    params: args.params ?? (args.subject === 'RESULT' ? RESULT_VERDICT_PARAMS : VALIDATION_PARAMS),
     signal: args.ctx.signal,
     role,
     actor: { name: args.supervisorName, tier: args.supervisorTier },

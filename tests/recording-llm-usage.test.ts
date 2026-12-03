@@ -93,6 +93,31 @@ describe('RecordingLlmClient — partial usage on error (parity with MetricsLlmC
   });
 });
 
+describe('RecordingLlmClient — the effort a transport sent', () => {
+  it('records servedEffort beside a request that pinned none, and nothing when the transport reports none', async () => {
+    const { recorder, dir } = makeTmpRecorder();
+    try {
+      let sent: 'medium' | undefined = 'medium';
+      const cliLike: LlmClient = {
+        async complete(): Promise<LlmCompletionResponse> {
+          return { text: '{}', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 }, servedModel: 'sonnet', ...(sent ? { servedEffort: sent } : {}) };
+        },
+      };
+      const rec = new RecordingLlmClient(cliLike, recorder);
+      await rec.complete({ model: 'own:anthropic:sonnet', systemPrompt: 's', userContent: 'u', role: 'validate-result', params: { temperature: 0, maxTokens: 2048, uncappedEffort: 'medium' } });
+      sent = undefined;
+      await rec.complete({ model: 'own:anthropic:haiku', systemPrompt: 's', userContent: 'u', role: 'validate-result', params: { temperature: 0, maxTokens: 2048, uncappedEffort: 'medium' } });
+      const events = recorder.currentRun!.events.filter((e): e is VizLlmEvent => e.kind === 'llm');
+      expect(events[0]).toMatchObject({ servedEffort: 'medium' });
+      expect(events[0]).not.toHaveProperty('effort');
+      expect(events[1]).not.toHaveProperty('servedEffort');
+    } finally {
+      recorder.endRun();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('RecordingLlmClient — served-model-aware pricing', () => {
   it('prices on servedModel while keeping the pin as the event model (routing identity)', async () => {
     const { recorder, dir } = makeTmpRecorder();

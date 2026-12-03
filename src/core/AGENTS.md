@@ -138,6 +138,7 @@ Neighbours:
   review, because its refusal costs a top-tier replan, and the one re-review of a
   child plan whose first review, on the validation model, failed as the reviewer
   (at most `MAX_PLAN_REVIEW_FAULTS`, 2, per supervise cycle; [src/atoms](../atoms/AGENTS.md)).
+  A RESULT verdict names `uncappedEffort: 'medium'` (`RESULT_VERDICT_PARAMS`): only the Claude CLI reads it, because its `maxTokens` is advisory, and only for Sonnet or Opus; it reduces reasoning and caps nothing ([measurement](../../records/measurements/validator-effort-2026-12-03.md)). Haiku, plan reviews, prefilters, a text delivery's reviews and every other transport are unchanged; the transport reports what it sent as `servedEffort`.
   Each transport answers `honoursEffort(model)`
   from the gate its `complete` applies, and every decorator and `forkBranch`
   forwards it; a client that does not answer honours nothing.
@@ -388,6 +389,13 @@ host-owned sidecar beside the trace rather than rewriting its completed bytes.
 
 ## Intentional choices and rejected shortcuts
 
+- `low` effort for result verdicts on the Claude CLI: refused (2026-12-03). On
+  42 replayed verdicts it approved 7 of the 14 results `medium` refused, and 3
+  of 11 focused criteria reviews answered `approved:false` while judging every
+  criterion met. Keying the transport on `role: 'validate-result'` instead of
+  a caller's `uncappedEffort` was refused too: the role is a trace stamp, and
+  the text reference carries it without being a verdict
+  ([measurement](../../records/measurements/validator-effort-2026-12-03.md)).
 - Codex samplings during a pending host tool (2026-10-26): neither charged as
   responses (they cut executors before their final check) nor left unbounded
   (they are real spend). Raising the budget instead, or a low-budget prompt

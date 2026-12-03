@@ -13,7 +13,7 @@ import type { AcceptanceInfo, PhaseCoverageRecord, ProofFloor } from '../contrac
 import { buildResultGateEnv, renderResultGateFindings, runResultGates } from './resultGates.js';
 import { checkGroundTruth } from './groundTruth.js';
 import { commandTestScripts, criteriaFilesBlock, ROOT_CRITERIA_SOURCE_CHARS } from './fileEvidence.js';
-import { llmVerdict, renderTransportEvidence, transportEvidenceBudget } from './verdict.js';
+import { llmVerdict, renderTransportEvidence, transportEvidenceBudget, VALIDATION_PARAMS } from './verdict.js';
 import { reviewAcceptanceCriteria } from './criteriaReview.js';
 import { renderParentTestsBlock } from './parentTestsBlock.js';
 import { textReviewReference } from './textReview.js';
@@ -630,6 +630,8 @@ async function acceptRootResultInternal(args: {
   const acceptorTask: Task = task.inputs ? { ...task, inputs: acceptorInputs } : task;
   const reviewRoot = (reconciliation = '') => llmVerdict({
     ctx, model: modelForTier(args.delivery === 'text' ? 2 : 1), supervisorName: RUN_ACTORS.root.name, supervisorTier: RUN_ACTORS.root.tier,
+    // A text delivery's review runs on tier 2 and was not in the effort measurement: it keeps the unpinned params.
+    ...(args.delivery === 'text' ? { params: VALIDATION_PARAMS } : {}),
     subject: 'RESULT', child: actor, task: acceptorTask,
     ...(textReference ? { independentTextReference: textReference } : {}),
     requireComplete: reconciliation !== '',

@@ -167,6 +167,7 @@ export class RecordingLlmClient implements LlmClient {
         kind: 'llm',
         model: req.model,
         ...(resp.servedModel !== undefined ? { servedModel: resp.servedModel } : {}),
+        ...(resp.servedEffort !== undefined ? { servedEffort: resp.servedEffort } : {}),
         systemPrompt: req.systemPrompt,
         userContent: req.userContent,
         response: resp.text,

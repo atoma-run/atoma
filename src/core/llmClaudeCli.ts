@@ -64,10 +64,15 @@ import type {
  * deadline twice in a row. `effort` IS exposed by the SDK, so a caller-
  * pinned effort is the one real lever this transport has. Same gate rule
  * as `AnthropicLlmClient`: only when the caller pinned it AND the declared
- * model (the tier pin, before alias resolution) supports the param.
+ * model (the tier pin, before alias resolution) supports the param. A caller
+ * that pins none may name the one to use where the cap cannot be enforced
+ * (`params.uncappedEffort`); `effort` wins over it.
  */
 export function cliEffortFor(req: LlmCompletionRequest, env: NodeJS.ProcessEnv = process.env): 'low' | 'medium' | 'high' | undefined {
-  if (req.params?.effort === undefined) return undefined;
+  // `uncappedEffort` is this transport's to read: its `maxTokens` is advisory,
+  // so a call bounded by a small cap alone reasons at the default depth here.
+  const effort = req.params?.effort ?? req.params?.uncappedEffort;
+  if (effort === undefined) return undefined;
   // Gate on the RESOLVED alias, exactly like cliThinkingFor below — NOT on
   // the raw pin. modelSupportsEffort is anchored on /^claude-/, so a
   // provider-agnostic tier pin like ATOMA_MODEL_L3=sonnet failed the check
@@ -78,10 +83,10 @@ export function cliEffortFor(req: LlmCompletionRequest, env: NodeJS.ProcessEnv =
   // take the pin; 'haiku' never carries one (atoma never sends it there);
   // anything else falls back to the id-based capability check.
   const alias = resolveCliModel(req.model, env);
-  if (alias === 'sonnet' || alias === 'opus') return req.params.effort;
+  if (alias === 'sonnet' || alias === 'opus') return effort;
   if (alias === 'haiku') return undefined;
   if (!modelSupportsEffort(req.model)) return undefined;
-  return req.params.effort;
+  return effort;
 }
 
 /**
@@ -313,6 +318,9 @@ export class ClaudeCliLlmClient implements LlmClient {
     // tier pins onto CLI aliases (haiku/sonnet/opus), so pricing on the raw
     // pin would misattribute the tokens (review 2026-08-14 §1.13).
     const served = resolveCliModel(req.model, this.env);
+    // What this call sends, reported back as `servedEffort`: the trace's
+    // `effort` is the request's, and `uncappedEffort` is applied here only.
+    const sentEffort = cliEffortFor(req, this.env);
     try {
       bumpDeadline();
       const toolOptions = hasTools
@@ -337,7 +345,7 @@ export class ClaudeCliLlmClient implements LlmClient {
           ...(toolOptions.toolAliases ? { toolAliases: toolOptions.toolAliases } : {}),
           permissionMode: 'bypassPermissions',
           allowDangerouslySkipPermissions: true,
-          ...(cliEffortFor(req, this.env) ? { effort: cliEffortFor(req, this.env) } : {}),
+          ...(sentEffort ? { effort: sentEffort } : {}),
           ...(cliThinkingFor(req, this.env) ? { thinking: cliThinkingFor(req, this.env) } : {}),
           ...(resumeSessionId ? { resume: resumeSessionId, mcpServers: {}, allowedTools: [] } : {}),
           maxTurns: resumeSessionId ? 1 : hasTools ? budget : 2,
@@ -383,6 +391,7 @@ export class ClaudeCliLlmClient implements LlmClient {
               stopReason: msg.stop_reason ?? 'end_turn',
               usage: mapped,
               servedModel: served,
+              ...(sentEffort ? { servedEffort: sentEffort } : {}),
             };
           }
           if (hasTools && msg.subtype === 'error_max_turns' && msg.session_id) {
@@ -391,6 +400,7 @@ export class ClaudeCliLlmClient implements LlmClient {
               stopReason: msg.subtype,
               usage: mapped,
               servedModel: served,
+              ...(sentEffort ? { servedEffort: sentEffort } : {}),
               resumeSessionId: msg.session_id,
             };
           }
@@ -405,6 +415,7 @@ export class ClaudeCliLlmClient implements LlmClient {
               stopReason: msg.subtype,
               usage: mapped,
               servedModel: served,
+              ...(sentEffort ? { servedEffort: sentEffort } : {}),
             };
           }
           // The usage was computed above and used to be DISCARDED here —
