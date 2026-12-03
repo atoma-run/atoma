@@ -78,6 +78,10 @@ export const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
  * thresholds are tuned against it (docs.typesafe.ai/models, read 2026-09-29):
  * every question and threshold below was measured on 1.13.0. A new version is
  * adopted by changing this line after re-measuring, on our schedule.
+ * jev-1.14.0 was measured on 2026-12-03 and not adopted: at these thresholds
+ * it approves fewer plans and results where the model decided, and more
+ * refused plans among what 1.13 defers
+ * (docs/decisions/jev-decisions-2026-09-28.md).
  */
 export const JEV_MODEL = 'jev-1.13.0';
 export const JEV_EVALUATOR = `typesafe:${JEV_MODEL}`;

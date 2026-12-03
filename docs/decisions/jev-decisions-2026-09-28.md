@@ -928,6 +928,64 @@ carries is the reading, so the calibration replay folds as the run does.
 stays a candidate: its gain is latency on nine per cent of the picks, and one
 reading apart from the fold cannot tell the two apart.
 
+## jev-1.14.0 measured and not adopted — 2026-12-03
+
+TypeSafe shipped `jev-1.14.0` on 2026-10-14: same price, better multilingual
+support, a Box question type Atoma does not use (docs.typesafe.ai/models and
+/changelog, read 2026-12-03). `jev-latest` now resolves to it; runs here name
+`jev-1.13.0`. `atoma_jev_calibrate` takes a `model` among
+`JEV_CALIBRATION_MODELS`, so both versions were asked the same recorded
+decisions, with the live questions at the live thresholds. No run asks
+anything but `JEV_MODEL`.
+
+**Runs in which the model decided** (2026-09-15 to 10-01, 283 answered
+decisions, each version asked twice):
+
+| | 1.13, pass 1 | 1.13, pass 2 | 1.14, pass 1 | 1.14, pass 2 |
+|---|---|---|---|---|
+| Plans approved, of 72 (3 refused by the model) | 45 | 46 | 41 | 40 |
+| False plan approvals | 1 | 1 | 1 | 1 |
+| Results approved, of 57 (18 refused by the model) | 14 | 15 | 11 | 9 |
+| False result approvals | 0 | 0 | 0 | 0 |
+| Agent pick at a cell, of 72: agree / disagree / deferred | 26 / 6 / 40 | 23 / 6 / 43 | 26 / 6 / 40 | 26 / 6 / 40 |
+| Agent pick at a tissue, of 11: agree / disagree | 10 / 1 | 10 / 1 | 11 / 0 | 10 / 1 |
+| Recipe pick, of 71: agree / disagree / deferred | 36 / 15 / 20 | 35 / 16 / 20 | 39 / 14 / 18 | 38 / 16 / 17 |
+
+**Recent runs** (2026-11-20 to 12-04, the first 400 of 685 decisions, 244
+answered, one pass each). Decision decided in these runs, so the sample holds
+only what 1.13 deferred to the model: 1.13 can hardly approve here, and the
+comparison favours any other version.
+
+| | 1.13 | 1.14 |
+|---|---|---|
+| Plans approved, of 88 (29 refused by the model) | 12 | 18 |
+| False plan approvals | 1 | 3 |
+| Results approved, of 61 (27 refused by the model) | 0 | 0 |
+| Agent pick at a cell, of 51: agree / disagree / deferred | 1 / 3 / 47 | 6 / 5 / 40 |
+| Agent pick at a tissue, of 7: agree / disagree | 1 / 6 | 4 / 3 |
+| Recipe pick, of 37: agree / disagree / deferred | 8 / 7 / 22 | 10 / 3 / 24 |
+
+Median latency is unchanged (152 and 156 ms; 181 and 184 ms on the recent
+sample). The answers are not deterministic on either version: two passes on
+the same decisions differ by one or two approvals.
+
+**Reading.** At the thresholds tuned on 1.13, 1.14 approves fewer plans (about
+one in ten) and fewer results (about one in three) where the model decided,
+with the same false approvals: each lost approval is a model verdict instead
+of a 150 ms answer, so the switch alone makes runs slower, not faster. On what
+1.13 deferred recently it approves more plans and three of the eighteen are
+ones the model refused, against one of twelve. Its picks agree with the
+model's at least as often on every row.
+
+**Decision.** `JEV_MODEL` stays `jev-1.13.0`. Adopting 1.14 means re-tuning
+`requirementCovered` and `requirementShown` on it, and the samples that would
+decide them are thin where it matters: three and eighteen model refusals on
+the first window, a deferral-only sample on the second. The sweep on 1.14
+(plans approved at 0.739 of the fast path with `requirementCovered` 0.7,
+results at 0.41 with `requirementShown` 0.6, false approvals unchanged) is a
+starting point for that measurement, not a result. Nothing in TypeSafe's pages
+retires 1.13.
+
 ## Reading "we will see"
 
 Two weeks after the switch of 2026-09-29 (so around 2026-10-13), or sooner if
