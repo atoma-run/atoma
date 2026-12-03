@@ -19,6 +19,9 @@ export const AUDIT_EXCEPTIONS = [
       'GHSA-mhqm-9wj8-w7r4', 'GHSA-jmj2-9c5q-vw73', 'GHSA-hqgx-p3r3-2cfg', 'GHSA-gvrf-jx37-rjv5', 'GHSA-4pf9-5fpx-xmr6',
       'GHSA-3wwj-8j6r-q339', 'GHSA-wpwg-r92p-fjjh', 'GHSA-rgjp-p5j7-w36x', 'GHSA-qv2w-fc3h-pm27', 'GHSA-p96f-8xj2-g85p',
       'GHSA-mpg7-vg3p-wc3m', 'GHSA-ffhw-4r4q-5cwv', 'GHSA-7c32-79xj-j3jp', 'GHSA-ph3c-p786-j4rp',
+      // Published 2026-12-03, added on the owner's word the same day: two memory
+      // exhaustions while extracting an archive, fixed in tar 8 only like the rest.
+      'GHSA-xm6h-2993-3ch9', 'GHSA-9hmx-4f52-v64x',
     ],
     reason: 'Every tar 7 release is flagged and all but one fix exist only in tar 8, whose extract returns a promise, not a stream. '
       + 'node-gyp and app-builder-lib still require ^7.5.7 and node-gyp pipes the header download into it, so an override to 8 breaks native rebuilds. '
