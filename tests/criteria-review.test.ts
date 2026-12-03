@@ -74,6 +74,40 @@ describe('focused criterion review', () => {
     expect(ctx.llm.calls).toHaveLength(2);
   });
 
+  // One after the other, a clean acceptance waited for the shorter review too.
+  it('runs the focused reviews while the root review is still pending, the root call first', async () => {
+    const ctx = makeCtx();
+    let releaseRoot: (value: LlmCompletionResponse) => void = () => {};
+    const rootPending = new Promise<LlmCompletionResponse>((resolve) => { releaseRoot = resolve; });
+    let focusedStartedWhileRootPending = false;
+    ctx.llm.enqueue(() => rootPending);
+    ctx.llm.enqueue(() => { focusedStartedWhileRootPending = true; releaseRoot(reply(met)); return reply(met); });
+    const accepted = await acceptRootResult({ actor, task, result: { ...result, output: {} }, ctx,
+      floor: [], phaseCoverage: [], checklist, checklistOrigin: { source: 'user' } });
+    expect(focusedStartedWhileRootPending).toBe(true);
+    expect(ctx.llm.calls.map(call => call.actor?.name)).toEqual(['run-root', 'run-criteria']);
+    expect(accepted.approved).toBe(true);
+  });
+
+  it('throws the root review\'s own error only after the focused review has settled', async () => {
+    const ctx = makeCtx();
+    let focusedSettled = false;
+    ctx.llm.enqueue(() => { throw new Error('root transport failed'); });
+    ctx.llm.enqueue(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); focusedSettled = true; return reply(met); });
+    await expect(acceptRootResult({ actor, task, result: { ...result, output: {} }, ctx,
+      floor: [], phaseCoverage: [], checklist, checklistOrigin: { source: 'user' } })).rejects.toThrow('root transport failed');
+    expect(focusedSettled).toBe(true);
+    expect(ctx.llm.calls).toHaveLength(2);
+  });
+
+  it('still fails the acceptance when a focused review fails beside an approving root', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueue(reply(met));
+    ctx.llm.enqueue(() => { throw new Error('focused transport failed'); });
+    await expect(acceptRootResult({ actor, task, result: { ...result, output: {} }, ctx,
+      floor: [], phaseCoverage: [], checklist, checklistOrigin: { source: 'user' } })).rejects.toThrow('focused transport failed');
+  });
+
   it('carries the shared evidence policy to each bounded review and retains all compound gaps', async () => {
     const ctx = makeCtx();
     const required = [

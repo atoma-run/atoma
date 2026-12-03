@@ -655,23 +655,35 @@ async function acceptRootResultInternal(args: {
     // one block and decides whether the phases it did complete survive.
     ...(landingBlock ? { landingBlock } : {}),
   });
-  const raw = gates.rejection
-    ? { approved: false, reasoning: gates.rejection.reasoning }
-    : review ? await reviewRoot() : { approved: true, reasoning: 'No mechanical finding requires review.' };
   const landed = Boolean(result.unfinishedPhases?.length);
-  const initialJudged = judgementsAsked && 'criteria' in raw ? judgeCoverage(coverage, raw.criteria) : coverage;
-  const initial = consistentWithCriteria(raw, initialJudged, source, landed);
+  // The root review and the focused reviews run TOGETHER (2026-12-03). The
+  // focused ones read host evidence and never the root's verdict, and they
+  // judge a refused candidate too, so nothing the second waited for came from
+  // the first: one after the other cost a clean run the shorter of the two,
+  // 20 to 80 seconds on the runs of 2026-12-02/03. The root's call starts
+  // first. A root review that throws still throws its own error, once the
+  // focused calls have settled: no model call outlives a failed acceptance.
+  const rootReview: Promise<Awaited<ReturnType<typeof reviewRoot>> | { approved: boolean; reasoning: string }> = gates.rejection
+    ? Promise.resolve({ approved: false, reasoning: gates.rejection.reasoning })
+    : review ? reviewRoot() : Promise.resolve({ approved: true, reasoning: 'No mechanical finding requires review.' });
   // A holistic approval cannot manufacture checklist coverage. Completed file
   // deliveries with user criteria must also pass focused, report-blind reviews.
   // Review refused candidates too: remediation needs the complete checklist
   // gaps on its first pass, not fresh requirements after its only repair.
   // Landed/text/mechanically rejected paths retain their separate protocols.
-  const focused = reviewing && userCriteria && !landed && args.delivery !== 'text'
-    ? await reviewAcceptanceCriteria({ ctx, task, checklist, witnesses: evidence, historicalEvidenceIds: result.historicalEvidenceIds,
+  const focusedReview = reviewing && userCriteria && !landed && args.delivery !== 'text'
+    ? reviewAcceptanceCriteria({ ctx, task, checklist, witnesses: evidence, historicalEvidenceIds: result.historicalEvidenceIds,
       evidence: [probe.block, namedFilesBlock, checklistBlock, layoutsBlock, inputsBlock, startingBlock, readRunsBlock, restorationsBlock,
         inheritedBlock, parentTestsBlock, remediationChanges, renderResultGateFindings(gates.reviewFindings),
         [`Transport observations: ${transport.omitted} omitted; omissions establish no coverage.`, ...transport.lines]
           .join('\n')].filter(Boolean).join('\n\n') }) : undefined;
+  const [rootSettled, focusedSettled] = await Promise.allSettled([rootReview, focusedReview]);
+  if (rootSettled.status === 'rejected') throw rootSettled.reason;
+  if (focusedSettled.status === 'rejected') throw focusedSettled.reason;
+  const raw = rootSettled.value;
+  const focused = focusedSettled.value;
+  const initialJudged = judgementsAsked && 'criteria' in raw ? judgeCoverage(coverage, raw.criteria) : coverage;
+  const initial = consistentWithCriteria(raw, initialJudged, source, landed);
   let judged = focused ? judgeCoverage(coverage, focused.criteria) : initialJudged;
   let resolved = initial;
   let rereadJudged = false;

@@ -104,7 +104,7 @@ Neighbours:
 - A completed FILE delivery reviewed against a USER list also
   passes `reviewAcceptanceCriteria`: concurrent batches of at most two items,
   on the cheapest tier, with host evidence but no result report or global
-  verdict. Those judgments replace the global call's checklist judgments;
+  verdict. They run beside the root review since 2026-12-03, its call first: neither reads the other, and in sequence a clean acceptance waited for both; a root review that throws still throws its own error, once they have settled. Those judgments replace the global call's checklist judgments;
   any unmet item or refused batch prevents delivery. Unresolved refused disagreements stay unjudged for remediation. Invalid, truncated,
   missing, duplicate or unexplained judgments mean an incomplete review,
   never approval or a claimed implementation defect; a finished reply that is not JSON first gets the same one `reformatVerdict` turn (run 81a243ed: four approving batches, two refused for a fenced excerpt before the verdict). Transport cancellation
