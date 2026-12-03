@@ -12,7 +12,7 @@ import {
   type CorpusTrace,
 } from '../atoms/jevCalibration.js';
 import type { Viewer } from '../auth/store.js';
-import { JEV_ENV, JEV_KEY_ENV, jevEnabled } from '../core/jev.js';
+import { JEV_CALIBRATION_MODELS, JEV_ENV, JEV_KEY_ENV, JEV_MODEL, jevEnabled } from '../core/jev.js';
 import { JEV_THRESHOLDS, type JevThresholds } from '../core/jevQuestions.js';
 import { buildCompileSkillPrompt } from '../skills/compilePrompt.js';
 import { hostAllowsLoopbackNetwork } from '../skills/scriptScan.js';
@@ -108,6 +108,10 @@ export const JEV_CALIBRATE_INPUT = {
     .max(MAX_RESULTS)
     .optional()
     .describe('Read earlier results of yours again, as one set, instead of asking: nothing is sent.'),
+  model: z
+    .enum(JEV_CALIBRATION_MODELS)
+    .optional()
+    .describe(`Ask this versioned Decision model instead of the one runs use (${JEV_MODEL}): a candidate version is measured here before it is adopted. Ignored with resultIds and auditsOnly, which ask nothing.`),
   thresholds: thresholdsInput.optional().describe('Override thresholds for this reading.'),
   sweep: z.boolean().optional().describe('Add the figures under neighbouring thresholds.'),
   details: z
@@ -222,12 +226,14 @@ export async function jevCalibrateCall(
     );
     const calibration = await calibrate({
       decisions: [], compilations, apiKey: env[JEV_KEY_ENV]!.trim(), budgetMs: CALL_BUDGET_MS,
+      ...(args.model ? { model: args.model } : {}),
       onProgress: (done, total) => input.progress?.(`asked ${done} of ${total} compilation cases`),
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
     });
     return {
       resultId: remember(input.viewer.principalId, calibration.records),
+      model: args.model ?? JEV_MODEL,
       unasked: calibration.unasked,
       report: calibrationReport(calibration.records, reading),
       ...detailsOf(calibration.records),
@@ -270,6 +276,7 @@ export async function jevCalibrateCall(
     twins,
     apiKey: env[JEV_KEY_ENV]!.trim(),
     budgetMs: CALL_BUDGET_MS,
+    ...(args.model ? { model: args.model } : {}),
     onProgress: (done, total) => input.progress?.(`asked ${done} of ${total}`),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
@@ -277,6 +284,7 @@ export async function jevCalibrateCall(
   const consumed = calibration.resumeAt ?? window.length;
   return {
     resultId: remember(input.viewer.principalId, calibration.records),
+    model: args.model ?? JEV_MODEL,
     orgs,
     window: {
       since: args.since ?? null,

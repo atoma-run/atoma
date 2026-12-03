@@ -1832,6 +1832,23 @@ it('calibrates Jev over MCP on every organisation, and reads its answers again f
     const overBudget = await client.callTool({ name: 'atoma_jev_calibrate', arguments: { compilations: { cases: [recipe], repeats: 6 } } });
     expect(overBudget.isError).toBe(true);
     expect(bodies).toHaveLength(8);
+    // A candidate version is asked only here and only by name: runs keep the pinned one.
+    expect(bodies.every(body => (JSON.parse(body) as { model: string }).model === 'jev-1.13.0')).toBe(true);
+    expect(payload).toMatchObject({ model: 'jev-1.13.0' });
+    const candidate = await client.callTool({ name: 'atoma_jev_calibrate', arguments: { compilations: { cases: [recipe] }, model: 'jev-1.14.0' } });
+    expect(candidate.isError).not.toBe(true);
+    expect(candidate.structuredContent).toMatchObject({ model: 'jev-1.14.0' });
+    expect(bodies).toHaveLength(9);
+    expect((JSON.parse(bodies[8]!) as { model: string }).model).toBe('jev-1.14.0');
+    const windowed = await client.callTool({ name: 'atoma_jev_calibrate', arguments: { since: '2026-09-26', until: '2026-09-29', model: 'jev-1.14.0' } });
+    expect(windowed.structuredContent).toMatchObject({ model: 'jev-1.14.0' });
+    expect(bodies.slice(9).length).toBe(6);
+    expect(bodies.slice(9).every(body => (JSON.parse(body) as { model: string }).model === 'jev-1.14.0')).toBe(true);
+    for (const model of ['jev-latest', 'jev-preview', 'jev-1.15.0']) {
+      const unlisted = await client.callTool({ name: 'atoma_jev_calibrate', arguments: { compilations: { cases: [recipe] }, model } });
+      expect(unlisted.isError).toBe(true);
+    }
+    expect(bodies).toHaveLength(15);
     // The platform switch turns it off, as it turns Jev off in every run.
     vi.stubEnv('ATOMA_JEV', '0');
     const refused = await client.callTool({ name: 'atoma_jev_calibrate', arguments: {} });
@@ -1840,7 +1857,7 @@ it('calibrates Jev over MCP on every organisation, and reads its answers again f
     // The audit sample reads without the key and sends nothing.
     const audits = await client.callTool({ name: 'atoma_jev_calibrate', arguments: { auditsOnly: true, since: '2026-09-26' } });
     expect(audits.isError).not.toBe(true);
-    expect(bodies).toHaveLength(8);
+    expect(bodies).toHaveLength(15);
     expect((audits.structuredContent as { audits: { subjects: unknown[] } }).audits.subjects).toEqual([
       expect.objectContaining({ subject: 'PLAN', audited: 0 }),
       expect.objectContaining({ subject: 'RESULT', audited: 1, refusedByModel: 1, falseApprovalShare: 1 }),

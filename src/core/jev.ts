@@ -81,6 +81,13 @@ export const JEV_ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
  */
 export const JEV_MODEL = 'jev-1.13.0';
 export const JEV_EVALUATOR = `typesafe:${JEV_MODEL}`;
+/**
+ * The versions a CALIBRATION may ask (`atoma_jev_calibrate`): the one runs use
+ * and the candidates to measure before adopting them. No run asks anything but
+ * `JEV_MODEL`. jev-1.14.0 shipped 2026-10-14 at the same price
+ * (docs.typesafe.ai/models and /changelog, read 2026-12-03).
+ */
+export const JEV_CALIBRATION_MODELS = [JEV_MODEL, 'jev-1.14.0'] as const;
 
 /** The credential Jev needs. Every run holding it lets Jev decide, unless the platform switch is off. */
 export const JEV_KEY_ENV = 'TYPESAFE_API_KEY';
@@ -286,9 +293,11 @@ export async function jevAsk(args: {
   readonly fetchImpl?: typeof fetch;
   /** Epoch ms after which no retry is worth waiting for. Without one, no retry. */
   readonly deadlineAt?: number;
+  /** A calibration's candidate version (`JEV_CALIBRATION_MODELS`). Runs never pass one. */
+  readonly model?: (typeof JEV_CALIBRATION_MODELS)[number];
 }): Promise<JevResult> {
   checkShapes(args.questions);
-  const body = JSON.stringify({ model: JEV_MODEL, state: args.state, questions: args.questions });
+  const body = JSON.stringify({ model: args.model ?? JEV_MODEL, state: args.state, questions: args.questions });
   for (let attempt = 0; ; attempt++) {
     let response: Response;
     try {

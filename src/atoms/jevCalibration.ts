@@ -24,6 +24,7 @@ import { PARENT_TESTS_BLOCK_HEADER } from './parentTestsBlock.js';
 import { LEGACY_PARENT_SUITE_CONTEXT_PREFIX, PARENT_SUITE_CONTEXT_PREFIX, TASK_CONTEXT_HEADER } from './taskContext.js';
 import {
   jevAsk,
+  type JEV_CALIBRATION_MODELS,
   legacyApproval,
   legacyChoice,
   legacyReadApproval,
@@ -669,6 +670,8 @@ export async function calibrate(args: {
   readonly twins?: readonly TwinCase[];
   readonly compilations?: readonly CompilationCase[];
   readonly apiKey: string;
+  /** The version asked instead of the one runs use: a candidate measured before it is adopted. */
+  readonly model?: (typeof JEV_CALIBRATION_MODELS)[number];
   readonly fetchImpl?: typeof fetch;
   readonly signal?: AbortSignal;
   readonly concurrency?: number;
@@ -784,6 +787,7 @@ export async function calibrate(args: {
       questions: asking.questions,
       signal,
       deadlineAt: startedAt + timeoutMs,
+      ...(args.model ? { model: args.model } : {}),
       ...(args.fetchImpl ? { fetchImpl: args.fetchImpl } : {}),
     });
     return { result, durationMs: Date.now() - startedAt };
