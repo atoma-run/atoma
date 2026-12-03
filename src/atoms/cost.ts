@@ -623,19 +623,55 @@ export interface CatalogEntry {
  */
 export class TaskChildrenMemo {
   private tried = new Set<string>();
+  private approved = new Set<string>();
+  private failed = new Set<string>();
   private lastTask: string | null = null;
+  private lastRootPass = 0;
 
-  /** Call at the top of `plan()`. Clears memo if the task description changed. */
-  beginTask(description: string): void {
+  /**
+   * Call at the top of `plan()`. Clears the memo if the task description
+   * changed. On the SAME description, a new root pass (`rootPassOf`) gives
+   * back the children whose result this supervisor approved in the pass
+   * before: the root refused the delivery, the child did not fail its task.
+   * A remediation keeps the goal's description, so until 2026-12-03 its
+   * prefilter read "Already tried and failed THIS task" about the molecule
+   * that had built the work and routed the repair to another one: 93 of the
+   * 191 production runs with a second root verdict, first recorded on run
+   * cc922a60 (2026-09-25). On c0bebc3d the replacement held no `run_shell`,
+   * could not rebuild, patched `dist/` by hand and was refused for it. A
+   * child that failed in that pass stays excluded, whichever came first: one
+   * type can serve two subtasks, and under parallel dispatch their order is
+   * a race.
+   */
+  beginTask(description: string, rootPass = 0): void {
     if (this.lastTask !== description) {
       this.tried.clear();
+      this.approved.clear();
+      this.failed.clear();
       this.lastTask = description;
+      this.lastRootPass = rootPass;
+      return;
     }
+    if (rootPass === this.lastRootPass) return;
+    for (const name of this.approved) if (!this.failed.has(name)) this.tried.delete(name);
+    this.approved.clear();
+    this.failed.clear();
+    this.lastRootPass = rootPass;
   }
 
   /** Record a child we're about to hand work to. */
   mark(name: string): void {
     this.tried.add(name);
+  }
+
+  /** This supervisor approved the child's result: read at the next root pass only. */
+  approve(name: string): void {
+    this.approved.add(name);
+  }
+
+  /** The child ended a supervision cycle failed or handed up refused: no approval of this pass gives it back. */
+  fail(name: string): void {
+    this.failed.add(name);
   }
 
   /** Names to exclude from prefilter catalogs this cycle. */

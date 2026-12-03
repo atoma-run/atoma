@@ -7,6 +7,7 @@ import type { Plan, Result, RunContext, Task, ToolExecutor } from '../core/types
 import type { DeliveryKind } from '../contracts/taskExecution.js';
 import { attestingExecutor, createAttestationLog } from '../core/attestation.js';
 import { abortedForLanding, finalizationSignal, landingSignal, withinSignal } from '../atoms/cost.js';
+import { rootPassOf, ROOT_PASS_INPUT } from '../atoms/taskContext.js';
 import { renderTransportEvidence } from '../atoms/verdict.js';
 import { acceptRootResult, observedDelivery } from '../atoms/rootAcceptance.js';
 import { outOfPhaseBudget } from '../core/limits.js';
@@ -244,7 +245,7 @@ export function remediationTask(task: Task, acceptance: AcceptanceInfo, result?:
     inputs: {
       ...inputs,
       ...(refused ? { rootAcceptanceRefusal: acceptance.reasoning } : {}),
-      rootAcceptanceAttempt: (Number(task.inputs?.['rootAcceptanceAttempt'] ?? 0) || 0) + 1,
+      [ROOT_PASS_INPUT]: rootPassOf(task) + 1,
       ...focusedScope,
       // The new root cell has no molecule attempt digest. Carry host receipts
       // as bounded context, not result evidence or fresh execution credit.

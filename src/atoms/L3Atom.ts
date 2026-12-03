@@ -59,7 +59,7 @@ import { forkBranch } from '../core/branchCtx.js';
 import { isOwnFallback, ladderSpent, spentPhaseResult, withSpentLadder } from '../core/phaseBudget.js';
 import { effectiveObligations, anyUncovered, renderProofCoverage } from './proofCoverage.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { criteriaAssignmentLine, delegatedCriteria, delegatedDelivery, delegatedTaskContext, taskContextLines, withPlannedDelivery, PLANNING_SCOPE_GUIDANCE, PROPORTIONATE_PLANNING_GUIDANCE, planFeedbackLines, previousPlanLines } from './taskContext.js';
+import { criteriaAssignmentLine, delegatedCriteria, delegatedDelivery, delegatedTaskContext, taskContextLines, withPlannedDelivery, PLANNING_SCOPE_GUIDANCE, PROPORTIONATE_PLANNING_GUIDANCE, planFeedbackLines, previousPlanLines, rootPassOf } from './taskContext.js';
 import { TASK_EXECUTION_GUIDANCE } from '../contracts/taskExecution.js';
 import { PlanParseError, RegistryNotFoundError, ValidationError } from '../core/errors.js';
 import { approvalDigest, delegationRefusal, enforceParsedDelegationReview, planSuites, repairNote, routingIndexNote, refusalWithRequests } from './delegationReview.js';
@@ -586,7 +586,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
     if (savedPlan.aggregation.mode !== 'sequential') throw new Error('Checkpoint root plan is not sequential');
     this.pendingStrategy = l3StrategySchema.parse(saved.strategy);
     this.pendingPlannedPhases = saved.plannedPhases;
-    this.triedChildren.beginTask(task.description);
+    this.triedChildren.beginTask(task.description, rootPassOf(task));
     // A checkpoint restores the plan, but its connector sessions belonged to the old launch.
     const currentServers = task.inputs?.['availableMcpServers'];
     let inputs = saved.inputs;
@@ -903,7 +903,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
     // The refused plan `reviewedRootPlan` retained, read only behind the flag.
     const base = reviewRepairEnabled() ? context?.base : undefined;
 
-    this.triedChildren.beginTask(task.description);
+    this.triedChildren.beginTask(task.description, rootPassOf(task));
     const allL2s = this.registry.listByTier(2);
     const catalog = compactAtomCatalog(allL2s, this.triedChildren.excluded());
 
@@ -1511,6 +1511,8 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
         ...phaseHooks,
         handUpRefused: (cell, result, verdict) => {
           if (!ladderSpent(result, cell.name)) return undefined;
+          // No `onFailed` follows a hand-up.
+          this.triedChildren.fail(cell.name);
           ctx.logger.warn(`[${this.name}] ${cell.name} spent its ladder on "${subtask.description.slice(0, 80)}"; its refused result goes to root acceptance`);
           return spentPhaseResult(result, verdict.reasoning ?? '');
         },
@@ -1703,6 +1705,8 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
         return fresh;
       },
       onApproved: async (child, result, verdict) => {
+        // Before the credit gates: routing is not shared knowledge.
+        this.triedChildren.approve(child.name);
         if (!canCreditSharedKnowledge(ctx.executionProvenance)) {
           this.registry.recordWithheld(child.name, withheldComputeKnowledge('success', this.name));
           ctx.logger.info('Shared credit withheld: customer execution requires independent hosted validation');
@@ -1730,6 +1734,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
         }
       },
       onFailed: async (child, _reason) => {
+        this.triedChildren.fail(child.name);
         if (!canCreditSharedKnowledge(ctx.executionProvenance)) {
           this.registry.recordWithheld(child.name, withheldComputeKnowledge('failure', this.name));
           return;

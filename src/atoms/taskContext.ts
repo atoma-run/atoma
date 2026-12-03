@@ -14,6 +14,14 @@ import { PARENT_TEST_AUTHORED_SOURCE_MAX_CHARS, PARENT_TEST_SOURCE_TARGET_CHARS 
 import { PROOF_OBLIGATIONS } from '../contracts/attestation.js';
 import { PLAN_DELTAS_MAX, PLAN_DELTAS_SUITE_MAX } from './json.js';
 
+/** The task input counting the root passes already judged in this attempt (`remediationTask`). Host-owned. */
+export const ROOT_PASS_INPUT = 'rootAcceptanceAttempt';
+
+/** 0 on a run's first root pass, then one more per pass the root judged before this one. */
+export function rootPassOf(task: Pick<Task, 'inputs'>): number {
+  return Number(task.inputs?.[ROOT_PASS_INPUT] ?? 0) || 0;
+}
+
 /** Stable trace boundary between a task's multiline description and runtime guidance. */
 export const TASK_CONTEXT_HEADER = '== TASK CONTEXT ==';
 
@@ -488,6 +496,8 @@ export function delegatedTaskContext(parent: Task, child: SubtaskSpec): Pick<Tas
   delete childInputs['workspacePreparation'];
   // Host-owned too: a plan cannot forge or replace its parent's assignment.
   delete childInputs['enclosingPhase'];
+  // Nor the root pass count its supervisors' routing memos read.
+  delete childInputs[ROOT_PASS_INPUT];
   // Only a delegated parent is a phase; the root goal already is originalTask.
   // The immediate parent wins over the copy it inherited, except for a child
   // handed the parent's own text (a one-subtask passthrough): it already reads

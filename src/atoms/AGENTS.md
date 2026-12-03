@@ -64,8 +64,8 @@ Neighbours:
   labelled not evidence. L2's patch and branch replacements `inheritAttempt`.
   Run 87e672d7 (2026-10-04) spent its retry's first 90 s re-reading what the
   rejected attempt had just read. Planning also reads it: eight recent commands / 8,000 encoded characters and 16,000 encoded characters of inspection observations. Read-only retries retain only attempts consisting exclusively of read_file/list_files; any other tool discards that memory across restoration. Runtime boundaries discard it. Historical results grant no freshness, approval or tool credit; omissions establish neither absence nor coverage.
-- Per-task child memos prevent immediate reuse loops. Initialize task state,
-  mark committed children, and pass exclusions to prefilters.
+- Per-task child memos prevent immediate reuse loops. Initialize task state, mark committed children, and pass exclusions to prefilters.
+  A new root pass on the same description (`rootPassOf`) gives back the children whose result that supervisor approved: the root refused the delivery, they did not fail. A remediation prefilter otherwise read "tried and failed" about the molecule that built the work (93 of 191 production runs with a second root verdict; c0bebc3d's replacement held no `run_shell` and patched `dist/` by hand: [record](../../records/incidents/remediation-routing-2026-12-03.md)). A child that failed in that pass stays excluded.
 - Run-scoped integrity flags and memos must retain the same reference across
   every `forkBranch`; add fork-propagation coverage for new optional fields.
 ## Root delivery acceptance in depth routing

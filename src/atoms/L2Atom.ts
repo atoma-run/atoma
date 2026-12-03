@@ -48,7 +48,7 @@ import {
   renderProofCoverage,
 } from './proofCoverage.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { criteriaAssignmentLine, delegatedCriteria, delegatedDelivery, delegatedTaskContext, taskContextLines, PLANNING_SCOPE_GUIDANCE, PROPORTIONATE_PLANNING_GUIDANCE, planFeedbackLines, previousPlanLines } from './taskContext.js';
+import { criteriaAssignmentLine, delegatedCriteria, delegatedDelivery, delegatedTaskContext, taskContextLines, PLANNING_SCOPE_GUIDANCE, PROPORTIONATE_PLANNING_GUIDANCE, planFeedbackLines, previousPlanLines, rootPassOf } from './taskContext.js';
 import { TASK_EXECUTION_GUIDANCE } from '../contracts/taskExecution.js';
 import { RegistryNotFoundError } from '../core/errors.js';
 import { scopeTools, withLiveDeclarations } from './toolMerge.js';
@@ -451,7 +451,7 @@ export class L2Atom extends Atom implements Supervisor<L1Atom>, Peerable<L2Atom>
     // The refused plan superviseLoop retained, read only behind the flag.
     const base = reviewRepairEnabled() ? context?.base : undefined;
 
-    this.triedChildren.beginTask(task.description);
+    this.triedChildren.beginTask(task.description, rootPassOf(task));
     const catalog = this.registry.listCapabilities(1, this.triedChildren.excluded());
 
     // Prefilter may either short-circuit the plan (single-subtask reuse)
@@ -1125,6 +1125,8 @@ export class L2Atom extends Atom implements Supervisor<L1Atom>, Peerable<L2Atom>
                 } else {
                   this.lifecycle()?.commitScriptSkillDirect(skills.skill, skills.ownerNs, ctx, l1Type);
                 }
+                // No supervision hook runs on this return.
+                this.triedChildren.approve(l1Type.name);
                 return markParentTestsJudged(direct);
               }
               ctx.logger.info(
@@ -1963,6 +1965,8 @@ export class L2Atom extends Atom implements Supervisor<L1Atom>, Peerable<L2Atom>
         return freshBranched;
       },
       onApproved: async (child, result, verdict) => {
+        // Before the credit gates: routing is not shared knowledge.
+        this.triedChildren.approve(child.name);
         if (!canCreditSharedKnowledge(ctx.executionProvenance)) {
           this.registry.recordWithheld(child.name, withheldComputeKnowledge('success', this.name));
           const skillId = child.activeSkillId();
@@ -2161,6 +2165,7 @@ export class L2Atom extends Atom implements Supervisor<L1Atom>, Peerable<L2Atom>
         }
       },
       onFailed: async (child, _reason, lastResultVerdict) => {
+        this.triedChildren.fail(child.name);
         if (!canCreditSharedKnowledge(ctx.executionProvenance)) {
           this.registry.recordWithheld(child.name, withheldComputeKnowledge('failure', this.name));
           const skillId = child.activeSkillId();
