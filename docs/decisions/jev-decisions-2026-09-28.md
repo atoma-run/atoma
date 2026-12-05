@@ -928,6 +928,19 @@ carries is the reading, so the calibration replay folds as the run does.
 stays a candidate: its gain is latency on nine per cent of the picks, and one
 reading apart from the fold cannot tell the two apart.
 
+### What a held-out call keeps on the Claude CLI, 2026-12-05
+
+A reading Decision does not apply leaves the call "its own effort". On the
+Claude CLI that was the Agent SDK's `high`, so applying a `high` reading
+changed nothing there. Since 2026-12-05 a molecule's first execution names
+`low` for that transport when no effort is set
+([measurement](../../records/measurements/first-execution-effort-2026-12-05.md)):
+a `high` reading that is applied sends `high`, one that is held out runs at
+`low`. Nothing in `src/core/jev.ts`, the questions, the thresholds or
+`src/atoms/jevOutcomes.ts` changed, so the 2026-10-13 protocol keeps its rows;
+its sample is `gpt-5.6-luna` on Codex, and the Claude rows it reports apart
+now carry a real contrast.
+
 ## jev-1.14.0 measured and not adopted — 2026-12-03
 
 TypeSafe shipped `jev-1.14.0` on 2026-10-14: same price, better multilingual

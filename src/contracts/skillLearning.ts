@@ -10,7 +10,8 @@ export const generationParamsSchema = z.object({
    * The effort a transport sends when it cannot enforce `maxTokens` and
    * `effort` is absent. Only the Claude CLI reads it: every other transport
    * caps the reply and ignores this field. It reduces reasoning; it is not a
-   * cap. Set where a small `maxTokens` is the call's only bound.
+   * cap. Set where a small `maxTokens` is the call's only bound, and on a
+   * molecule's first execution, whose reasoning that transport does not bound.
    */
   uncappedEffort: z.enum(['low', 'medium', 'high']).optional(),
 });

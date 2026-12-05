@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type Anthropic from '@anthropic-ai/sdk';
-import { L1Atom } from '../src/atoms/L1Atom.js';
+import { FIRST_EXECUTION_EFFORT, L1Atom } from '../src/atoms/L1Atom.js';
 import { jevOutcomeReport } from '../src/atoms/jevOutcomes.js';
 import { forkBranch } from '../src/core/branchCtx.js';
 import { JEV_EFFORT_HOLDOUT_RATE, createJevDecider } from '../src/core/jev.js';
@@ -213,12 +213,58 @@ describe('L1 execution effort', () => {
     expect(llm.calls[0]!.params).toEqual({ temperature: 0, effort: 'high' });
   });
 
-  it('leaves the call as it was when Jev keeps the default', async () => {
+  it('names the first-execution effort when Jev keeps the default, and sets no effort', async () => {
     const { ctx, llm, requests } = ctxWith(0.5, 0.5);
     llm.enqueue(executeWith());
     await molecule().execute({ description: 'Build the page.' }, makePlan(), ctx);
     expect(requests).toHaveLength(1);
-    expect(llm.calls[0]!.params).toEqual({});
+    // Read by the one transport whose own effort is `high`; every other ignores it.
+    expect(llm.calls[0]!.params).toEqual({ uncappedEffort: FIRST_EXECUTION_EFFORT });
+    expect(FIRST_EXECUTION_EFFORT).toBe('low');
+  });
+
+  it('names it too when Jev is absent, and never beside an effort Jev set or a type pinned', async () => {
+    const plain = makeCtx();
+    plain.llm.enqueue(executeWith());
+    await molecule({ temperature: 0 }).execute({ description: 'Build the page.' }, makePlan(), plain);
+    expect(plain.llm.calls[0]!.params).toEqual({ temperature: 0, uncappedEffort: FIRST_EXECUTION_EFFORT });
+    const decided = ctxWith(0.05, 0.93);
+    decided.llm.enqueue(executeWith());
+    await molecule().execute({ description: 'Design a scheduler for interacting constraints.' }, makePlan(), decided.ctx);
+    expect(decided.llm.calls[0]!.params).toEqual({ effort: 'high' });
+    for (const pinned of [{ effort: 'high' }, { uncappedEffort: 'medium' }]) {
+      const ctx = makeCtx();
+      ctx.llm.enqueue(executeWith());
+      await molecule(pinned).execute({ description: 'Build the page.' }, makePlan(), ctx);
+      expect(ctx.llm.calls[0]!.params).toEqual(pinned);
+    }
+  });
+
+  it('keeps the transport default for a retry and for every execution of a remediation pass', async () => {
+    const ctx = makeCtx();
+    const atom = molecule();
+    ctx.llm.enqueue(executeWith([call('run_shell', { cmd: 'node probe.js' })]));
+    ctx.llm.enqueue(executeWith());
+    await atom.execute({ description: 'Replay the recorded probes.' }, makePlan(), ctx);
+    await atom.execute({ description: 'Replay the recorded probes.' }, makePlan(), ctx);
+    expect(ctx.llm.calls[0]!.params).toEqual({ uncappedEffort: FIRST_EXECUTION_EFFORT });
+    expect(ctx.llm.calls[1]!.userContent).toContain('== YOUR PREVIOUS ATTEMPT AT THIS TASK ==');
+    expect(ctx.llm.calls[1]!.params).toEqual({});
+    // The root's own task carries the pass count; a delegated molecule reads
+    // it on the original task, the one place delegation leaves it.
+    for (const task of [
+      { description: 'Repair what the root refused.', inputs: { rootAcceptanceAttempt: 1 } },
+      { description: 'Repair the chart.', originalTask: { description: 'Fix two defects.', inputs: { rootAcceptanceAttempt: 1 } } },
+    ]) {
+      const remediation = makeCtx();
+      remediation.llm.enqueue(executeWith());
+      await molecule().execute(task, makePlan(), remediation);
+      expect(remediation.llm.calls[0]!.params).toEqual({});
+    }
+    const delegatedFirst = makeCtx();
+    delegatedFirst.llm.enqueue(executeWith());
+    await molecule().execute({ description: 'Fix the chart.', originalTask: { description: 'Fix two defects.' } }, makePlan(), delegatedFirst);
+    expect(delegatedFirst.llm.calls[0]!.params).toEqual({ uncappedEffort: FIRST_EXECUTION_EFFORT });
   });
 
   it('does not ask when the transport would drop the answer', async () => {

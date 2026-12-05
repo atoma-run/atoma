@@ -248,7 +248,7 @@ load-bearing.
   review's second attempt. Measurement and cost:
   [plan size](../../docs/decisions/parent-owned-tests-2026-10-16.md#plan-size). A molecule's execute
   effort is Decision's (`L1Atom.executionEffort`, [src/core](../core/AGENTS.md#decision)),
-  and a type's own effort pin wins over it. The cap includes
+  and a type's own effort pin wins over it; when neither sets one, a first execution names `FIRST_EXECUTION_EFFORT` (`low`) as `uncappedEffort`, which the Claude CLI alone reads, and a retry or any execution of a root remediation pass keeps that transport's default ([measurement](../../records/measurements/first-execution-effort-2026-12-05.md)). The cap includes
   adaptive thinking. Defaults in `planSchema` protect against truncation;
   omitted L3 aggregation defaults to `sequential`.
 - Prompt-cache thresholds are load-bearing. Keep the validation prompt above

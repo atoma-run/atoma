@@ -1,6 +1,6 @@
 import { Atom } from '../core/atom.js';
 import { REASONING_EXECUTION_GUIDANCE, REASONING_PLAN_GUIDANCE } from '../contracts/taskExecution.js';
-import { reasoningPrompt, taskContextLines } from './taskContext.js';
+import { reasoningPrompt, rootPassOf, taskContextLines } from './taskContext.js';
 import type {
   GenerationParams,
   NegativeVerdict,
@@ -34,6 +34,11 @@ import { WEB_DELIVERY_GUIDANCE, HTTP_STARTUP_GUIDANCE, STATEFUL_EVIDENCE_GUIDANC
  * molecule, branches included, without re-earning anyone's trust.
  */
 export const SCRATCH_DIRECTORY = '.atoma-scratch';
+/**
+ * What a first execution names where the transport's own effort would be
+ * `high` ([measurement](../../records/measurements/first-execution-effort-2026-12-05.md)).
+ */
+export const FIRST_EXECUTION_EFFORT = 'low' as const;
 
 /** A molecule that can write a file can write a document: it reads the documentation rule. */
 function writesFiles(tools: readonly { readonly name: string }[]): boolean {
@@ -676,12 +681,23 @@ ${previousAttempt}` : '',
     };
 
     const effort = await this.executionEffort(task, plan, tools, previousAttempt !== null, ctx);
+    // No effort decided and none pinned: a FIRST execution names its effort
+    // for the transport that would otherwise reason at its own `high` (the
+    // Claude CLI, alone in reading `uncappedEffort`). A retry after a refusal
+    // and every execution of a root remediation pass keep that transport's
+    // default, so work refused at the lower effort is redone at full depth.
+    // A delegated molecule reads the pass count on the original task only:
+    // `delegatedTaskContext` withholds it from a child's own inputs.
+    const firstExecution = previousAttempt === null && rootPassOf(task) === 0 && rootPassOf(task.originalTask ?? {}) === 0;
+    const executionParams: GenerationParams = effort !== undefined ? { ...this.params, effort }
+      : this.params.effort === undefined && this.params.uncappedEffort === undefined && firstExecution
+        ? { ...this.params, uncappedEffort: FIRST_EXECUTION_EFFORT } : this.params;
     const resp = await ctx.llm.complete(
       this.toLlmRequest('execute', {
         ...(task.executionMode === 'reasoning' ? { systemPromptOverride: REASONING_EXECUTION_GUIDANCE } : {}),
         userContent,
         tools,
-        params: effort === undefined ? this.params : { ...this.params, effort },
+        params: executionParams,
         executor: task.executionMode !== 'reasoning' && ctx.tools ? modelFacingExecutor(withProbeExecutionHistory(withAutomaticLoopbackHttpRecording(ctx.tools))) : undefined,
         signal: ctx.signal,
         onToolInvocation,

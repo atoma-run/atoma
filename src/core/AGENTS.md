@@ -357,7 +357,7 @@ Neighbours:
   call, two Nouls — `spelled_out`, `open_problem` — set `low` (0.8/0.2) or
   `high` (`open_problem` ≥ 0.6, `spelled_out` ≤ 0.2: at 0.8 it decided 3 of
   159 production readings, 2026-10-13); any other pair, a failure, or a
-  `low` on the retry of a refused attempt keeps the call's effort. Not asked
+  `low` on the retry of a refused attempt keeps the call's effort (on the Claude CLI a first execution's own is `low` since 2026-12-05, [measurement](../../records/measurements/first-execution-effort-2026-12-05.md); a held-out `high` therefore runs there at `low`). Not asked
   when the type pins an effort or the transport would drop the answer. The
   band is UNMEASURED; until its pre-registered measurement is written up,
   `JEV_EFFORT_HOLDOUT_RATE` of the decisive readings are held out at random,
