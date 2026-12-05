@@ -105,7 +105,7 @@ Neighbours:
   passes `reviewAcceptanceCriteria`: concurrent batches of at most two items,
   on the cheapest tier, with host evidence but no result report or global
   verdict. They run beside the root review since 2026-12-03, its call first: neither reads the other, and in sequence a clean acceptance waited for both; a root review that throws still throws its own error, once they have settled. Those judgments replace the global call's checklist judgments;
-  any unmet item or refused batch prevents delivery. Unresolved refused disagreements stay unjudged for remediation. Invalid, truncated,
+  any unmet item or refused batch prevents delivery; a batch that says false beside every criterion met gets one tool-free `reconcileBatchVerdict` turn on its own reply, and only its reviewer's approval lifts the refusal ([run 3a171cf3](../../records/incidents/run-3a171cf3-timing-2026-12-05.md)). Unresolved refused disagreements stay unjudged for remediation. Invalid, truncated,
   missing, duplicate or unexplained judgments mean an incomplete review,
   never approval or a claimed implementation defect; a finished reply that is not JSON first gets the same one `reformatVerdict` turn (run 81a243ed: four approving batches, two refused for a fenced excerpt before the verdict). Transport cancellation
   still propagates. Drafted lists, text and landings keep their existing paths.

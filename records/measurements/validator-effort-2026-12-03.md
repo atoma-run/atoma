@@ -137,3 +137,14 @@ holding this change, from the calls whose trace event carries
 (over 40 reopens the choice), the share of focused criteria reviews that
 refuse while judging every criterion met (0 of 11 here; one reopens it), and
 the count of reading requests (0 of 23 here).
+
+
+## First reading, 2026-12-05
+
+Run 3a171cf3, the first on this change: ten result verdicts at
+`servedEffort: 'medium'`, 18 seconds each on average (5 to 32), no reading
+request. One focused criteria review of six refused while judging both of its
+criteria met, which reopens the choice as registered above. The effort stays:
+the same shape exists without it (two Haiku reviews of 2026-10-15), and the
+reply now gets one settling turn from its own reviewer
+([record](../incidents/run-3a171cf3-timing-2026-12-05.md)).

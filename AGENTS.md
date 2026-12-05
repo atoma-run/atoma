@@ -472,7 +472,7 @@ The frozen record contains the full dated reasoning behind these rules:
 - [production runs, third day: a restored store refilled by its own server, and why the mender never opened a PR — 2026-09-28](records/incidents/production-runs-2026-09-28.md)
 - [the deployment's critical path, 7 to 11 minutes in ten days: the test suite on one runner, measured and sharded — 2026-10-24](records/incidents/ci-critical-path-2026-10-24.md)
 - [a file delivery recorded as text, and two thirds of a run's cost in avoidable retries: seven fixes — 2026-10-26](records/incidents/attica-run-51c4e71d-2026-10-26.md)
-- [compile at learn, dispatch at first match — owner decision 2026-09-26](docs/decisions/compile-at-learn-2026-09-26.md)
+- [twenty-four minutes for a two-point fix: a contradictory criteria review and an edit that could not see its mismatch — 2026-12-05](records/incidents/run-3a171cf3-timing-2026-12-05.md)\n- [compile at learn, dispatch at first match — owner decision 2026-09-26](docs/decisions/compile-at-learn-2026-09-26.md)
 - [external code review](records/reviews/code-review-2026-08-14.md)
 - [code review 2026-08-18](records/reviews/code-review-2026-08-18.md)
 - [supervisor-held proof attestation (A1) design review 2026-08-22](records/reviews/supervisor-attestation-a1-review-2026-08-22.md)

@@ -372,10 +372,106 @@ describe('focused criterion review', () => {
     expect(reference.llm.calls[0]!.params).toEqual({ temperature: 0, maxTokens: 4096 });
   });
 
-  it('preserves explicit scoped refusal even when every item says met', async () => {
+  // Run 3a171cf3 (2026-12-05): one batch answered `approved: false`, judged both
+  // of its criteria met, and the delivery went through a remediation pass
+  // nothing asked for. The reviewer now settles its own contradiction once.
+  const contradictory = { ...reply(met), text: jsonText({ approved: false, criteria: met,
+    reasoning: 'c4 is supported. However one width was not measured, but the criteria name only two widths, so that is sufficient.' }) };
+
+  it('asks the reviewer to settle a reply that says false beside every criterion met, and takes its approval', async () => {
     const ctx = makeCtx();
-    ctx.llm.enqueue(reply(met, false));
+    ctx.llm.enqueue(contradictory);
+    ctx.llm.enqueue(reply(met));
+    const reviewed = await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: 'HOST_EVIDENCE_SENTINEL' });
+    expect(reviewed).toEqual({ approved: true, reasoning: '', criteria: met });
+    expect(ctx.llm.calls).toHaveLength(2);
+    const settle = ctx.llm.calls[1]!;
+    expect(settle.role).toBe('verdict-repair');
+    expect(settle.tools).toBeUndefined();
+    expect(settle.params).toEqual(RESULT_VERDICT_PARAMS);
+    // The decision is asked for last: asked for first, the settling turn repeated the slip it settles.
+    expect(settle.systemPrompt).toMatch(/then reasoning \(concise\); then approved \(boolean\)\.$/);
+    // Its own reply and the batch, and nothing else: no evidence, no task.
+    expect(settle.userContent).toContain('that is sufficient');
+    expect(settle.userContent).toContain(JSON.stringify(checklist));
+    expect(settle.userContent).not.toContain('HOST_EVIDENCE_SENTINEL');
+    expect(settle.userContent).not.toContain(task.description);
+  });
+
+  it('takes the unmet criterion the reviewer names when it settles the other way', async () => {
+    const ctx = makeCtx();
+    const settled = [met[0]!, { id: 'c6', met: false, reason: 'The repeat assertion was flagged unverified.' }];
+    ctx.llm.enqueue(contradictory);
+    ctx.llm.enqueue(reply(settled, false));
+    const reviewed = await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' });
+    expect(reviewed).toEqual({ approved: false, reasoning: 'c6: The repeat assertion was flagged unverified.', criteria: settled });
+  });
+
+  it.each([
+    ['is contradictory again', () => reply(met, false)],
+    ['does not finish', () => ({ ...reply(met), stopReason: 'max_tokens' as const })],
+    ['is not a verdict', () => ({ ...reply(met), text: 'I would approve it.' })],
+    ['judges another id', () => reply([met[0]!, { id: 'c9', met: true, reason: 'Unknown id.' }])],
+    ['omits a reason', () => reply([met[0]!, { id: 'c6', met: true, reason: ' ' }])],
+    ['fails in transport', () => { throw new Error('provider unavailable'); }],
+  ])('keeps the refusal when the settling turn %s', async (_label, second) => {
+    const ctx = makeCtx();
+    ctx.llm.enqueue(contradictory);
+    ctx.llm.enqueue(second);
+    const reviewed = await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' });
+    expect(reviewed.approved).toBe(false);
+    expect(reviewed.reasoning).toMatch(/^Focused review refused c4, c6: /);
+    expect(reviewed.criteria).toEqual(met);
+    expect(ctx.llm.calls).toHaveLength(2);
+  });
+
+  it('settles nothing for a consistent refusal, a consistent approval or a reply too long to resend', async () => {
+    for (const first of [reply(missing, false), reply(met), reply([met[0]!, missing[1]!], true)]) {
+      const ctx = makeCtx();
+      ctx.llm.enqueue(first);
+      await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' });
+      expect(ctx.llm.calls).toHaveLength(1);
+    }
+    const ctx = makeCtx();
+    ctx.llm.enqueue({ ...reply(met), text: jsonText({ approved: false, reasoning: 'x'.repeat(24_001), criteria: met }) });
     expect((await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' })).approved).toBe(false);
+    expect(ctx.llm.calls).toHaveLength(1);
+  });
+
+  it('propagates a cancellation raised during the settling turn', async () => {
+    const controller = new AbortController();
+    const ctx = { ...makeCtx(), signal: controller.signal };
+    ctx.llm.enqueue(contradictory);
+    ctx.llm.enqueue(() => { controller.abort(new Error('cancelled')); throw new Error('aborted'); });
+    await expect(reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' })).rejects.toThrow('cancelled');
+  });
+
+  it('refuses a batch that says true beside an unmet criterion, whatever its flag', async () => {
+    const ctx = makeCtx();
+    const mixed = [met[0]!, missing[1]!];
+    ctx.llm.enqueue(reply(mixed, true));
+    const reviewed = await reviewAcceptanceCriteria({ ctx, task, checklist, evidence: '' });
+    expect(reviewed).toEqual({ approved: false, reasoning: `c6: ${missing[1]!.reason}`, criteria: mixed });
+  });
+
+  // The production path of the incident: root approval, three concurrent
+  // batches, one of them contradictory, then its settling turn.
+  it('delivers through root acceptance once the contradictory batch is settled as approved, and refuses when it is not', async () => {
+    const required = Array.from({ length: 3 }, (_, i) => ({ id: `c${i + 1}`, behaviour: `Required behavior ${i + 1}`, check: { kind: 'review' as const } }));
+    const judged = (ids: typeof required) => ids.map(item => ({ id: item.id, met: true, reason: `Focused evidence for ${item.id}` }));
+    for (const settledApproval of [true, false]) {
+      const ctx = makeCtx();
+      ctx.llm.enqueue(reply(judged(required)));
+      ctx.llm.enqueue({ ...reply([]), text: jsonText({ approved: false, reasoning: 'Both are supported; one doubt raised and dismissed.', criteria: judged(required.slice(0, 2)) }) });
+      ctx.llm.enqueue(reply(judged(required.slice(2))));
+      ctx.llm.enqueue(reply(judged(required.slice(0, 2)), settledApproval));
+      const accepted = await acceptRootResult({ actor, task, result, ctx, floor: [], phaseCoverage: [],
+        checklist: required, checklistOrigin: { source: 'user' } });
+      expect(ctx.llm.calls).toHaveLength(4);
+      expect(ctx.llm.calls[3]!.role).toBe('verdict-repair');
+      expect(accepted.approved).toBe(settledApproval);
+      expect(accepted.checklist?.map(item => item.judgement?.met)).toEqual([true, true, true]);
+    }
   });
 
   it('propagates transport failure and cancellation instead of fabricating an approval', async () => {
