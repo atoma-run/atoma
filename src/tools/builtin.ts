@@ -498,6 +498,8 @@ export function editFileTool(opts: BuiltinToolOptions): BuiltinTool {
         // The span un-escapes to nothing that exists either: the model is
         // reconstructing a half-remembered region, not mis-escaping a real
         // one. Hand back what IS there rather than sending it to read_file.
+        const escapeMismatch = lookalikeSpaceEscapeMismatch(content, oldString);
+        if (escapeMismatch) throw new Error(`edit_file: old_string not found in "${path}". ${escapeMismatch} No edit was applied.`);
         const near = findNearestSpan(content, oldString);
         if (near) {
           throw new Error(
@@ -506,7 +508,8 @@ export function editFileTool(opts: BuiltinToolOptions): BuiltinTool {
                 ? 'It matches exactly one region ignoring whitespace. Whitespace can affect source meaning: inspect the actual region before editing. '
                 : 'The closest region in the file starts where your span starts and then diverges. ') +
               `Here are the file's REAL bytes for that region — re-send old_string copied verbatim from between the markers:\n` +
-              `---8<---\n${near.span.slice(0, EDIT_SPAN_ECHO_CHARS)}${near.span.length > EDIT_SPAN_ECHO_CHARS ? '\n… (truncated — read_file for the rest)' : ''}\n--->8---`
+              `---8<---\n${near.span.slice(0, EDIT_SPAN_ECHO_CHARS)}${near.span.length > EDIT_SPAN_ECHO_CHARS ? '\n… (truncated — read_file for the rest)' : ''}\n--->8---` +
+              lookalikeSpaceNote(near.span, oldString)
           );
         }
         const candidates = whitespaceEditCandidates(content, oldString);
@@ -515,7 +518,8 @@ export function editFileTool(opts: BuiltinToolOptions): BuiltinTool {
             ` (possibly after one escape-decoding pass) follow. These are not equivalent code and no edit was applied. ` +
             `Choose the intended region from the file; use its exact text, including spaces and backslashes. ` +
             `The JSON strings below encode existing file bytes, not replacement suggestions:\n` +
-            candidates.map(span => `old_string candidate: ${JSON.stringify(span)}`).join('\n') +
+            candidates.map(span => `old_string candidate: ${escapeLookalikeSpaces(JSON.stringify(span))}`).join('\n') +
+            (candidates.some(span => span.search(LOOKALIKE_SPACES) >= 0) ? `\nA \\uXXXX escape above stands for one space character of the file that prints like a plain space and is not one.` : '') +
             `\n${FILE_TEXT_ENCODING}`);
         }
         throw new Error(
@@ -790,6 +794,65 @@ export function listFilesTool(opts: BuiltinToolOptions): BuiltinTool {
  * model already has.
  */
 export const EDIT_SPAN_ECHO_CHARS = 600;
+
+/**
+ * Spaces that print exactly like U+0020. Echoing the file's real bytes is not
+ * enough for these: the model reads the echo back as a plain space and
+ * re-sends the span that just failed. Run 3a171cf3 (2026-12-05): a test held
+ * U+202F, the same edit failed twice on the echoed region, eleven shell calls
+ * then printed code points, and the execution ran out of tool iterations
+ * before its browser checks. Zero-width characters and line separators are
+ * not here: they do not look like a space and `\s` does not match them all.
+ */
+const LOOKALIKE_SPACES = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
+const LOOKALIKE_SPACE_ESCAPES = /\\u(00a0|1680|200[0-9a]|202f|205f|3000)/gi;
+const codePoint = (ch: string) => ch.charCodeAt(0).toString(16).padStart(4, '0');
+
+/** JSON text with each look-alike space as its `\uXXXX` escape: the same bytes once decoded. */
+function escapeLookalikeSpaces(json: string): string {
+  return json.replace(LOOKALIKE_SPACES, ch => `\\u${codePoint(ch)}`);
+}
+
+function lookalikeSpaceCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const ch of text.match(LOOKALIKE_SPACES) ?? []) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  return counts;
+}
+
+/**
+ * Names the look-alike spaces a file region holds and `oldString` lacks, or
+ * nothing: a region whose such spaces were all sent failed for another reason.
+ */
+function lookalikeSpaceNote(span: string, oldString: string): string {
+  const sent = lookalikeSpaceCounts(oldString);
+  const lacking = [...lookalikeSpaceCounts(span)].filter(([ch, held]) => held > (sent.get(ch) ?? 0));
+  if (lacking.length === 0) return '';
+  const first = Math.min(...lacking.map(([ch]) => span.indexOf(ch)));
+  // Never open or close the sample inside a surrogate pair.
+  const sample = span.slice(Math.max(0, first - 30), first + 30).replace(/^[\uDC00-\uDFFF]/, '').replace(/[\uD800-\uDBFF]$/, '');
+  return `\nThis region holds whitespace that prints like a plain space and is not one, and your old_string has fewer of it: ` +
+    lacking.map(([ch, held]) => `U+${codePoint(ch).toUpperCase()} (file ${held}, old_string ${sent.get(ch) ?? 0})`).join(', ') +
+    `. Write each one as its JSON escape, with ONE backslash, in old_string, and in new_string wherever the replacement keeps it. ` +
+    `Around the first one the file reads, as a JSON string: ${escapeLookalikeSpaces(JSON.stringify(sample))}`;
+}
+
+/**
+ * The same character on both sides, written as itself on one and as the six
+ * characters of its escape on the other. Provable only when converting
+ * `oldString` one way matches exactly one file span; nothing is applied.
+ */
+function lookalikeSpaceEscapeMismatch(content: string, oldString: string): string | null {
+  const unique = (candidate: string) => candidate !== oldString && content.split(candidate).length - 1 === 1;
+  if (unique(oldString.replace(LOOKALIKE_SPACE_ESCAPES, (_all, hex: string) => String.fromCharCode(parseInt(hex, 16))))) {
+    return 'old_string holds the six characters of an escape (such as \\u202f) where the file holds the space character itself, and matches exactly one region once they are decoded: ' +
+      'the escape reached the tool with two backslashes. Re-send it with ONE backslash in the JSON argument.';
+  }
+  if (unique(oldString.replace(LOOKALIKE_SPACES, ch => `\\u${codePoint(ch)}`))) {
+    return 'old_string holds a space character that prints like a plain space where the file holds the six characters of its source escape (such as \\u202f), and matches exactly one region once they are written that way: ' +
+      'send those six characters, which in the JSON argument take two backslashes.';
+  }
+  return null;
+}
 
 /** Render bounded, line-numbered context for an ambiguous edit span. */
 export function duplicateMatchContexts(

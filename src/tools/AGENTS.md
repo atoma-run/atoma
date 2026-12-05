@@ -510,7 +510,11 @@ Neighbours:
   applies that rename to the file's actual bytes. Otherwise it only diagnoses.
   Whitespace candidates carry actual
   offset-matched bytes, including multiple possible regions, and apply no
-  edit. Missing `new_string` is invalid; an explicit empty string deletes.
+  edit. A space that prints like U+0020 and is not one (U+00A0, U+202F and
+  the other Unicode spaces) is named with its counts on both sides and shown
+  as a `\uXXXX` escape, because the echoed bytes alone look plain; an escape
+  that arrived as six characters is diagnosed as that
+  ([run 3a171cf3](../../records/incidents/run-3a171cf3-timing-2026-12-05.md)). Missing `new_string` is invalid; an explicit empty string deletes.
   The resolver's repeated edits and adversarial cases are recorded in
   [the 2026-10-05 incident](../../records/incidents/dependency-resolver-2026-10-05.md);
   the bounded recovery and its exclusions are in

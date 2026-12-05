@@ -115,6 +115,83 @@ describe('edit_file error messages carry bytes, not instructions', () => {
     });
   });
 
+  const refusal = (t: ReturnType<typeof editFileTool>, old_string: string) =>
+    t.execute({ path: 'f.txt', old_string, new_string: 'x' }).then(() => { throw new Error('edit applied'); }, (error: Error) => error.message);
+  const jsonSample = (message: string) => JSON.parse(/as a JSON string: (".*")$/.exec(message)?.[1] ?? '""') as string;
+
+  // Run 3a171cf3 (2026-12-05): the echoed region held U+202F, the model read
+  // it back as a plain space and re-sent the span that had just failed.
+  it('names a space that only looks plain and spells it in ASCII', async () => {
+    const line = (space: string) => `expect(formatSharePercent(5, 7)).toBe('71,4 %'.replace(' ', '${space}'));\n`;
+    const file = `test('share', () => {\n  ${line('\u202f')}});\n`;
+    await withFile(file, async (t) => {
+      const failure = await refusal(t, line(' '));
+      expect(failure).toContain('ignoring whitespace');
+      expect(failure).toContain('U+202F (file 1, old_string 0)');
+      expect(failure).toContain('in new_string wherever the replacement keeps it');
+      // The escape is spelled out in ASCII, where the echo alone shows a blank,
+      // and what it decodes to is the file's own text.
+      expect(failure).toContain(String.raw`.replace(' ', '\u202f'));`);
+      expect(file).toContain(jsonSample(failure));
+      expect(jsonSample(failure)).toContain('\u202f');
+    });
+  });
+
+  it('adds no such note when the spaces were sent right and the indentation was not', async () => {
+    await withFile('<p>\n        Prix\u00a0: 12\u202f€ pour 3\u00a0pièces\n</p>\n', async (t) => {
+      const failure = await refusal(t, '<p>\n  Prix\u00a0: 12\u202f€ pour 3\u00a0pièces\n</p>');
+      expect(failure).toContain('ignoring whitespace');
+      expect(failure).not.toContain('prints like a plain space');
+    });
+    await withFile('function a() {\n\t\treturn 1;\n}\n', async (t) => {
+      expect(await refusal(t, 'function a() {\n  return 1;\n}')).not.toContain('prints like a plain space');
+    });
+  });
+
+  it('counts each kind against what was sent, on a span that diverges as well', async () => {
+    await withFile('const label = "Prix\u00a0: 12\u202f€ pour 3\u00a0pièces, version 2";\n', async (t) => {
+      const failure = await refusal(t, 'const label = "Prix\u00a0: 12 € pour 3 pièces, version 1";');
+      expect(failure).toContain('closest region');
+      expect(failure).toContain('U+00A0 (file 2, old_string 1), U+202F (file 1, old_string 0)');
+    });
+  });
+
+  it('finds the space past the echo cap and never splits a surrogate pair in its sample', async () => {
+    const body = Array.from({ length: 40 }, (_, i) => `    step(${i}); // ${'x'.repeat(12)}`).join('\n');
+    const file = `function long() {\n${body}\n    return '${'🙂'.repeat(16)}1\u202f%';\n}\n`;
+    await withFile(file, async (t) => {
+      const failure = await refusal(t, file.replaceAll('    ', '  ').replace('\u202f', ' ').trimEnd());
+      expect(failure).toContain('truncated');
+      expect(failure).toContain('U+202F (file 1, old_string 0)');
+      const sample = jsonSample(failure);
+      expect(file).toContain(sample);
+      // No lone surrogate: every high one is followed by its low one.
+      expect(sample).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    });
+  });
+
+  it('names an escape that arrived with two backslashes, and the reverse', async () => {
+    await withFile("const pct = '71,4\u202f%';\n", async (t) => {
+      const failure = await refusal(t, String.raw`const pct = '71,4\u202f%';`);
+      expect(failure).toContain('two backslashes');
+      expect(failure).toContain('ONE backslash');
+      expect(failure).toContain('No edit was applied');
+    });
+    await withFile(String.raw`const pct = '71,4\u202f%';` + '\n', async (t) => {
+      const failure = await refusal(t, "const pct = '71,4\u202f%';");
+      expect(failure).toContain('the file holds the six characters of its source escape');
+    });
+  });
+
+  it('spells look-alike spaces as escapes in ambiguous candidate regions and says what they are', async () => {
+    await withFile('a\u00a0= 1;\nb = 2;\na\u00a0= 1;\n', async (t) => {
+      const failure = await refusal(t, 'a  =  1;');
+      expect(failure).toContain(String.raw`old_string candidate: "a\u00a0= 1;`);
+      expect(failure).toContain('stands for one space character of the file');
+      expect(failure).not.toContain('\u00a0');
+    });
+  });
+
   it('says "wrong file or stale content" when nothing resembles the span', async () => {
     // The one case where telling the model to re-read is the right answer.
     await withFile('totally different\n', async (t) => {
