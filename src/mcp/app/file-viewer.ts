@@ -69,12 +69,13 @@ export function fileViewer(options: {
           'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a'],
         ALLOWED_ATTR: ['href', 'title'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
       });
-      for (const link of fragment.querySelectorAll('a')) {
+      // The sanitizer may decline to return a fragment: the text is then shown unrendered.
+      for (const link of fragment?.querySelectorAll('a') ?? []) {
         // Relative resources cannot escape through the host or masquerade as a project file link.
         if (!/^https?:\/\//i.test(link.getAttribute('href') ?? '')) link.removeAttribute('href');
         link.setAttribute('rel', 'noreferrer noopener');
       }
-      rendered.append(fragment);
+      rendered.append(fragment ?? text);
     } else {
       let display = text;
       if (extension === 'json' && !partial) {
@@ -88,7 +89,7 @@ export function fileViewer(options: {
       if (language && grammar) {
         code.append(DOMPurify.sanitize(Prism.highlight(display, grammar, language), {
           RETURN_DOM_FRAGMENT: true, ALLOWED_TAGS: ['span'], ALLOWED_ATTR: ['class'], ALLOW_DATA_ATTR: false,
-        }));
+        }) ?? display);
       } else code.textContent = display;
       pre.append(code); rendered.append(pre);
     }

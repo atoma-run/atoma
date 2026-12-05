@@ -19,13 +19,14 @@ export function AssistantMarkdown({ text }: { text: string }) {
         'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a'],
       ALLOWED_ATTR: ['href', 'title', 'start'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
     });
-    for (const link of fragment.querySelectorAll('a')) {
+    // The sanitizer may decline to return a fragment: the message is then shown as plain text.
+    for (const link of fragment?.querySelectorAll('a') ?? []) {
       if (!/^https?:\/\//i.test(link.getAttribute('href') ?? '')) link.removeAttribute('href');
       link.setAttribute('target', '_blank');
       link.setAttribute('rel', 'noopener noreferrer');
     }
     const content = document.createElement('div');
-    content.append(fragment);
+    content.append(fragment ?? text);
     return { __html: content.innerHTML };
   }, [text]);
   return <div className="gpu-assistant-markdown" dangerouslySetInnerHTML={markup} />;
