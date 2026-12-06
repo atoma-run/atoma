@@ -485,8 +485,10 @@ activator removes every `atoma-worker:<revision>` and
 exists, then drops build cache that no build has used for three days. A release
 kept for a draining executor therefore keeps its image. `atoma-worker:latest`,
 tags that are not a full revision, and the mender, hosting and preview images
-are never touched, and removal is never forced. A failure is reported as a
-warning and leaves the application deployed.
+are never touched, and removal is never forced. An image a container still
+runs on — a hosted application keeps the worker image it started with — is
+kept and named in the deployment log, not reported as a failure. Any other
+failure is reported as a warning and leaves the application deployed.
 
 Follow [the production supervisor guide](supervisor-codex-production.md) for
 installation, GitHub configuration cleanup, and end-to-end verification.

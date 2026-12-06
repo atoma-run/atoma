@@ -112,15 +112,21 @@ describe('worker image retention in the activator', () => {
   const block = script.slice(start, end);
   const revision = (index: number) => index.toString(16).padStart(40, '0');
 
-  function activate(tags: string[], kept: number[], faults: { list?: boolean; busy?: string; cache?: boolean } = {}) {
+  function activate(tags: string[], kept: number[], faults: { list?: boolean; busy?: string; cache?: boolean; used?: string[]; ps?: boolean } = {}) {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'atoma-image-retention-')));
     cleanup.push(root);
     for (const index of kept) mkdirSync(join(root, 'releases', revision(index)), { recursive: true });
-    writeFileSync(join(root, 'tags'), tags.map((tag) => `${tag}\n`).join(''));
+    // One image per tag, named after it: `docker image ls` prints "<tag> <id>".
+    writeFileSync(join(root, 'tags'), tags.map((tag) => `${tag} sha256:${tag}\n`).join(''));
+    const used = faults.used ?? [];
+    writeFileSync(join(root, 'containers'), used.map((_, index) => `container${index}\n`).join(''));
+    writeFileSync(join(root, 'in-use'), used.map((tag) => `sha256:${tag}\n`).join(''));
     const stub = `docker() {
       case "$1 $2" in
         "image ls") [[ -z "\${FAIL_LIST}" ]] || return 1; cat "\${ROOT}/tags" ;;
         "image rm") printf '%s\\n' "$3" >> "\${ROOT}/removed"; [[ "$3" != "\${BUSY}" ]] ;;
+        "container ls") [[ -z "\${FAIL_PS}" ]] || return 1; cat "\${ROOT}/containers" ;;
+        "container inspect") [[ "\${*: -1}" == container* ]] || return 1; cat "\${ROOT}/in-use" ;;
         "builder prune") printf '%s\\n' "$*" >> "\${ROOT}/cache"; [[ -z "\${FAIL_CACHE}" ]] ;;
         *) printf 'unexpected docker %s\\n' "$*" >&2; return 2 ;;
       esac
@@ -130,6 +136,7 @@ describe('worker image retention in the activator', () => {
       env: {
         ...process.env, ROOT: root, RELEASES: join(root, 'releases'),
         FAIL_LIST: faults.list ? '1' : '', BUSY: faults.busy ?? '', FAIL_CACHE: faults.cache ? '1' : '',
+        FAIL_PS: faults.ps ? '1' : '',
       },
     });
     const lines = (name: string) => existsSync(join(root, name))
@@ -162,6 +169,22 @@ describe('worker image retention in the activator', () => {
     expect(removed).toEqual([busy, `atoma-worker:${revision(6)}`]);
     expect(result.stderr).toContain('WARNING: worker image retention failed');
     expect(result.stdout.endsWith('deployed')).toBe(true);
+  });
+
+  it('keeps an image a container still runs on, without reporting a failure', () => {
+    const hosted = `rollback-${revision(7)}`;
+    const { result, removed } = activate([hosted, revision(8), 'latest'], [], { used: [hosted] });
+    expect(result.status, result.stderr).toBe(0);
+    expect(removed).toEqual([`atoma-worker:${revision(8)}`]);
+    expect(result.stdout).toContain(`atoma-worker:${hosted} is still used by a container; kept`);
+    expect(result.stderr).not.toContain('WARNING');
+  });
+
+  it('removes nothing when the container inventory cannot be read', () => {
+    const { result, removed } = activate([revision(2)], [], { ps: true });
+    expect(result.status, result.stderr).toBe(0);
+    expect(removed).toEqual([]);
+    expect(result.stderr).toContain('WARNING: worker image retention failed');
   });
 
   it('removes nothing when the image inventory cannot be read', () => {

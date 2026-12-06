@@ -609,17 +609,35 @@ fi
 # images only follow it, so a release kept for a draining executor keeps its
 # image too. `latest` and any tag that is not a full revision are never
 # touched, and removal is never forced: an image a container still uses stays.
+#
+# A hosted application keeps running on the worker image it was started with,
+# long after that revision's release is gone. Such an image is kept and named,
+# not reported: the first purge (2026-12-06) met one, and an expected refusal
+# repeated at every deployment would bury the warning that means a real fault.
 prune_worker_images() {
-  local tags tag revision failed=0
-  tags="$(docker image ls --format '{{.Tag}}' atoma-worker)" || return 1
-  while IFS= read -r tag; do
+  local images containers in_use="" tag id revision failed=0
+  local -a container_ids=()
+  images="$(docker image ls --no-trunc --format '{{.Tag}} {{.ID}}' atoma-worker)" || return 1
+  containers="$(docker container ls --all --quiet --no-trunc)" || return 1
+  if [[ -n "${containers}" ]]; then
+    read -r -d '' -a container_ids <<<"${containers}" || true
+    # A container that exited since the listing is simply no longer a user;
+    # the others still print. Nothing below is forced, so a short list can
+    # only turn a kept image into a refused removal.
+    in_use="$(docker container inspect --format '{{.Image}}' "${container_ids[@]}" 2>/dev/null)" || true
+  fi
+  while read -r tag id; do
     revision="${tag#rollback-}"
     if [[ ! "${revision}" =~ ^[0-9a-f]{40}$ || -d "${RELEASES}/${revision}" ]]; then
       continue
     fi
+    if [[ -n "${id}" ]] && grep -qxF -- "${id}" <<<"${in_use}"; then
+      echo "image retention: atoma-worker:${tag} is still used by a container; kept"
+      continue
+    fi
     echo "image retention: removing atoma-worker:${tag}"
     docker image rm "atoma-worker:${tag}" >/dev/null || failed=1
-  done <<<"${tags}"
+  done <<<"${images}"
   return "${failed}"
 }
 if ! prune_worker_images; then
