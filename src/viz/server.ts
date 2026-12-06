@@ -155,7 +155,7 @@ import {
 import { hostRunEnglishWriter } from '../projects/runEnglish.js';
 import { hostRunTitler } from '../projects/runTitle.js';
 import { hostHostingSubdomainNamer } from '../projects/hostingSubdomain.js';
-import { createShowcaseSource, servesShowcaseHome, showcaseEnabled, type ShowcaseSource } from './showcase.js';
+import { createShowcaseSource, keepShowcaseWritten, servesShowcaseHome, showcaseEnabled, type ShowcaseSource } from './showcase.js';
 import {
   renderShowcaseEntry,
   renderShowcaseIndex,
@@ -1157,13 +1157,16 @@ const PROJECTS_RUNTIME: ProjectsRuntime | null = (() => {
  * must exist. `null` means the routes answer 404, indistinguishable from a
  * path that was never there.
  */
+// ONE writer per host: an executor generation runs this server too, over the same store, with the
+// showcase enabled; it prints renditions and writes none, or two queues would pay for the same runs.
+const SHOWCASE_WRITER = AUTH_RUNTIME && PROJECTS_RUNTIME && showcaseEnabled() && !EXECUTOR_MODE
+  ? hostRunEnglishWriter(process.env) : null;
 const SHOWCASE: ShowcaseSource | null =
   AUTH_RUNTIME && PROJECTS_RUNTIME && showcaseEnabled()
-    // ONE writer per host: an executor generation runs this server too, over the same store, and reads
-    // the showcase for the project list; it prints renditions and writes none (two queues, 2026-12-06).
-    ? createShowcaseSource(PROJECTS_RUNTIME.store, undefined,
-      { store: PROJECTS_RUNTIME.store, writer: EXECUTOR_MODE ? null : hostRunEnglishWriter(process.env) })
+    ? createShowcaseSource(PROJECTS_RUNTIME.store, undefined, { store: PROJECTS_RUNTIME.store, writer: SHOWCASE_WRITER })
     : null;
+// The writer does not wait for a visitor (`keepShowcaseWritten`).
+if (SHOWCASE && SHOWCASE_WRITER) keepShowcaseWritten(SHOWCASE);
 
 
 /**

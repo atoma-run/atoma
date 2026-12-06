@@ -248,6 +248,26 @@ export function readShowcaseAnswer(run: ProjectRun): string | null {
   }
 }
 
+/**
+ * Read the showcase once per TTL, visitor or not. The writer runs from a
+ * build, and a build from a read: left to visitors, a project listed on a
+ * quiet day was not translated until someone opened the page, by which time
+ * its hold could be over and the first reader saw it as written (production,
+ * 2026-12-06: nine runs waited four and a half minutes for a page read). The
+ * timer never keeps a process alive.
+ */
+export function keepShowcaseWritten(source: Pick<ShowcaseSource, 'entries'>, everyMs: number = SHOWCASE_TTL_MS): NodeJS.Timeout {
+  const timer = setInterval(() => {
+    try {
+      source.entries();
+    } catch (error) {
+      process.stderr.write(`[atoma showcase] periodic read failed: ${String(error)}\n`);
+    }
+  }, everyMs);
+  timer.unref();
+  return timer;
+}
+
 export interface ShowcaseSource {
   entries(): ShowcaseEntry[];
   entry(id: string): ShowcaseEntry | null;
@@ -345,11 +365,11 @@ export function createShowcaseSource(
       try {
         // Off the caller's stack: the trace read below never delays a page.
         await Promise.resolve();
-        // More than one process may read this store (the server and each executor
-        // generation; only the server is given a writer, `server.ts`): another may
-        // have settled this run since the build. Read again before paying, and
-        // after a write the store did not take. Production, 2026-12-06: two queues
-        // each took the other's records for failures and both came to rest.
+        // More than one process reads this store (the server and each executor
+        // generation; only the server is given a writer, `server.ts`): another
+        // writer may have settled this run since the build. Read again before
+        // paying, and after a write the store did not take, so its record is
+        // neither paid for twice nor taken for a failure of this one.
         const settledElsewhere = (): boolean => {
           const known = english.store.runEnglishOf([id]).get(id);
           return known === null || (known !== undefined && isSettled(known));

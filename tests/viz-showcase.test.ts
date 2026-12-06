@@ -20,6 +20,7 @@ import {
   buildShowcase,
   classifyShowcase,
   createShowcaseSource,
+  keepShowcaseWritten,
   servesShowcaseHome,
   titleFromGoal,
   SHOWCASE_ENGLISH_HOLD_MS,
@@ -1392,8 +1393,12 @@ describe('the showcase reads in English', () => {
 
   it('rests the whole queue after a failure, tries a run again later, and shows it as written once the wait is over', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    // Two runs created in one millisecond would be ordered by their random ids.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T10:00:00.000Z'));
     const w = world();
     const french = seedRun(w, w.admin, { goal: FRENCH, title: 'Corriger les étiquettes', files: ['index.html'] });
+    vi.setSystemTime(new Date('2026-12-06T10:00:01.000Z'));
     seedRun(w, w.admin, { goal: 'Second request', files: ['index.html'] });
     let clock = 0;
     let fail = true;
@@ -1437,11 +1442,15 @@ describe('the showcase reads in English', () => {
     expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('provider down');
   });
 
-  // Production, 2026-12-06: the server and an executor generation each ran a queue over one store; each took
-  // the other's records for failures, rested, and 37 runs were left without a record.
+  // The server and an executor generation both read one store; were both given a writer, each would take
+  // the other's records for failed writes of its own.
   it('never pays for a run another process settled, and never rests over it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     const w = world();
-    const ids = ['One', 'Two', 'Three'].map((goal) => seedRun(w, w.admin, { goal, files: ['index.html'] }));
+    const ids = ['One', 'Two', 'Three'].map((goal, index) => {
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, 6, 10, 0, index)));
+      return seedRun(w, w.admin, { goal, files: ['index.html'] });
+    });
     const asked: string[] = [];
     let release: (() => void) | undefined;
     const source = createShowcaseSource(w.store, () => 0, { store: w.store, writer: async (input) => {
@@ -1462,6 +1471,35 @@ describe('the showcase reads in English', () => {
     expect(asked).toEqual(['One', 'Three']);
     expect(w.store.runEnglishOf(ids).size).toBe(3);
     expect(source.entries()[0]!.episodes).toHaveLength(3);
+  });
+
+  // Production, 2026-12-06: a project listed while nobody opened the page waited four and a half minutes,
+  // its hold running, until a page read started the writer.
+  it('writes without waiting for a visitor once the periodic read is on', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const w = world();
+    const run = seedRun(w, w.admin, { goal: FRENCH, files: ['index.html'] });
+    const { asked, writer } = writerOf(() => ENGLISH);
+    const source = createShowcaseSource(w.store, () => 0, { store: w.store, writer });
+    const timer = keepShowcaseWritten(source, 1_000);
+    try {
+      await settle();
+      expect(asked).toEqual([]);
+      vi.advanceTimersByTime(1_000);
+      await settle();
+      expect(asked).toHaveLength(1);
+      expect(w.store.runEnglishOf([run]).get(run)).toEqual(ENGLISH);
+      // A read that throws is reported and the timer goes on.
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      let reads = 0;
+      const failing = keepShowcaseWritten({ entries: () => { reads += 1; throw new Error('store closed'); } }, 1_000);
+      vi.advanceTimersByTime(2_000);
+      clearInterval(failing);
+      expect(reads).toBe(2);
+      expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('store closed');
+    } finally {
+      clearInterval(timer);
+    }
   });
 
   it('does not pay again for a record the store would not take', async () => {
