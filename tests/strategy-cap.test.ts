@@ -5,7 +5,7 @@ import { openDb } from '../src/registry/db.js';
 import { L2Atom } from '../src/atoms/L2Atom.js';
 import { L3Atom } from '../src/atoms/L3Atom.js';
 import { PLAN_REVIEW_MAX_TOKENS, STRATEGY_MAX_TOKENS } from '../src/atoms/cost.js';
-import { VALIDATION_PARAMS } from '../src/atoms/verdict.js';
+import { PLAN_VERDICT_PARAMS } from '../src/atoms/verdict.js';
 import { AnthropicLlmClient } from '../src/core/llm.js';
 import { offeredCatalogModels } from '../src/core/modelCatalog.js';
 import type { Result } from '../src/core/types.js';
@@ -123,7 +123,7 @@ describe('strategy maxTokens cap', () => {
       expect(review?.params?.maxTokens).toBe(8000);
     });
 
-    it('reviews a child plan with VALIDATION_PARAMS first and at 8,000 tokens on its second attempt', async () => {
+    it('reviews a child plan with PLAN_VERDICT_PARAMS first and at 8,000 tokens on its second attempt', async () => {
       const { tissue, cell } = actors();
       const ctx = makeCtx();
       ctx.llm.enqueueText('not a verdict');
@@ -133,7 +133,7 @@ describe('strategy maxTokens cap', () => {
       expect(verdict.approved).toBe(true);
       const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
       expect(reviews).toHaveLength(2);
-      expect(reviews[0]?.params).toEqual(VALIDATION_PARAMS);
+      expect(reviews[0]?.params).toEqual(PLAN_VERDICT_PARAMS);
       expect(reviews[1]?.params?.maxTokens).toBe(8000);
     });
   });

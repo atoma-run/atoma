@@ -280,7 +280,7 @@ export const STRATEGY_MAX_TOKENS = 16_384;
  * Output cap for the reviews of a PLAN that run on a thinking budget: the root
  * delegation review (`ROOT_DELEGATION_REVIEW_PARAMS`) and the second attempt
  * of a child-plan review (`L3Atom`), which re-asks the other review model after the
- * first, VALIDATION_PARAMS one failed. UNMEASURED, and not independent of plan
+ * first, PLAN_VERDICT_PARAMS one failed. UNMEASURED, and not independent of plan
  * size: the review writes one disposition per subtask with reasons up to
  * 2,000 characters, and its thinking grows with the suites it reads. It stays
  * at 8000 when plan calls moved to 16,384 because token caps are raised only
@@ -295,7 +295,10 @@ export const PLAN_REVIEW_MAX_TOKENS = 8000;
  * and each one costs a top-tier replan, and the RE-REVIEW of a child plan
  * whose first review, on the validation model, failed as the reviewer
  * (`L3Atom.reviewChildDelegation`). They are the only validators with an
- * effort pin (src/atoms/AGENTS.md, src/core/AGENTS.md). A review that fails as
+ * `effort` pin, which every transport that honours effort applies; the other
+ * verdicts on the validation model name `uncappedEffort` instead, read by the
+ * Claude CLI alone (RESULT_VERDICT_PARAMS, PLAN_VERDICT_PARAMS; src/atoms/AGENTS.md,
+ * src/core/AGENTS.md). A review that fails as
  * the reviewer is re-asked on the OTHER of the two models: the root's with
  * VALIDATION_PARAMS (`L3Atom.reviewedRootPlan`), a child's with these, so the
  * same plan is never read twice by one model. The cap is PLAN_REVIEW_MAX_TOKENS: it is

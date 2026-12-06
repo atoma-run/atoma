@@ -17,7 +17,7 @@ import { MockLlmClient } from '../src/core/llm.js';
 import { modelForTier } from '../src/core/models.js';
 import { ValidationError } from '../src/core/errors.js';
 import { ROOT_DELEGATION_REVIEW_PARAMS, thinkingReviewModel, thinkingReviewModels } from '../src/atoms/cost.js';
-import { VALIDATION_PARAMS, VALIDATION_SYSTEM_PROMPT, llmVerdict } from '../src/atoms/verdict.js';
+import { PLAN_VERDICT_PARAMS, VALIDATION_PARAMS, VALIDATION_SYSTEM_PROMPT, llmVerdict } from '../src/atoms/verdict.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -379,7 +379,7 @@ describe('root delegation review robustness', () => {
     await tissue.validatePlan(cell, runnable(), { description: 'add', acceptanceTests: suite }, ctx);
     const child = ctx.llm.calls.at(-1);
     expect(child?.model).toBe(modelForTier(1));
-    expect(child?.params).toEqual(VALIDATION_PARAMS);
+    expect(child?.params).toEqual(PLAN_VERDICT_PARAMS);
   });
 
   // Run 022520f5 (2026-12-06): cells pinned to Haiku under molecules on Sonnet put the root review on Haiku,
@@ -530,7 +530,7 @@ describe('root delegation review robustness', () => {
     expect(verdict.approved).toBe(true);
     const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
     expect(reviews.map(call => [call.model, call.params])).toEqual([
-      [modelForTier(1), VALIDATION_PARAMS],
+      [modelForTier(1), PLAN_VERDICT_PARAMS],
       [modelForTier(2), ROOT_DELEGATION_REVIEW_PARAMS],
     ]);
   });

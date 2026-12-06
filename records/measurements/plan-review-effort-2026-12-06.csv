@@ -1,0 +1,15 @@
+call,run,reviewer_tier,recorded_approved,recorded_seconds,recorded_output_tokens,default_approved,default_seconds,default_output_tokens,medium_approved,medium_seconds,medium_output_tokens,medium_served_effort
+0,3a171cf3,2,true,14,1106,true,5,267,true,4,165,medium
+1,3a171cf3,2,true,14,1088,true,17,1372,true,5,197,medium
+2,9965c091,3,false,106,9880,false,66,5984,false,42,3664,medium
+3,9965c091,3,true,160,14990,true,110,10173,true,60,5128,medium
+4,9965c091,3,false,74,6838,false,24,2115,false,28,2506,medium
+5,9965c091,3,false,49,4732,false,82,7985,false,22,2105,medium
+6,9965c091,3,true,30,2880,true,23,2020,true,18,1523,medium
+7,9965c091,3,false,89,8714,true,159,15213,true,94,8608,medium
+8,9965c091,2,true,27,2299,true,23,1970,true,5,199,medium
+9,9965c091,2,true,7,454,true,4,189,true,4,147,medium
+10,9965c091,2,true,4,186,true,33,2972,true,6,342,medium
+11,9965c091,2,true,20,1745,true,4,199,true,4,207,medium
+12,9965c091,2,true,21,2041,false,51,4394,true,14,1046,medium
+13,e929f26d,2,true,4,197,true,5,231,true,4,204,medium

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { L1Atom } from '../src/atoms/L1Atom.js';
-import { RESULT_VERDICT_PARAMS, VALIDATION_PARAMS, VERDICT_REFORMAT_MAX_CHARS, llmVerdict } from '../src/atoms/verdict.js';
+import { PLAN_VERDICT_PARAMS, RESULT_VERDICT_PARAMS, VALIDATION_PARAMS, VERDICT_REFORMAT_MAX_CHARS, llmVerdict } from '../src/atoms/verdict.js';
 import { parseVerdict } from '../src/atoms/json.js';
 import { ValidationError } from '../src/core/errors.js';
 import { makeCtx, jsonText } from './helpers.js';
@@ -21,8 +21,9 @@ const judge = (ctx: ReturnType<typeof makeCtx>) => llmVerdict({ ctx, model: 'tes
   subject: 'RESULT', child: child(), task: { description: 'inspect the repository' }, payload: { output: 'x', summary: 'read files' } });
 
 describe('the effort a verdict names for a transport without an output cap', () => {
-  // Measured on result verdicts only (records/measurements/validator-effort-2026-12-03.md).
-  it('is set on a RESULT verdict and absent from a PLAN verdict', async () => {
+  // Measured on result verdicts (records/measurements/validator-effort-2026-12-03.md)
+  // and on plan reviews (records/measurements/plan-review-effort-2026-12-06.md), apart.
+  it('is set on a RESULT verdict and on a PLAN verdict', async () => {
     const ctx = makeCtx();
     ctx.llm.enqueueText(jsonText({ approved: true, reasoning: 'ok' }));
     await judge(ctx);
@@ -32,7 +33,9 @@ describe('the effort a verdict names for a transport without an output cap', () 
     expect(ctx.llm.calls[0]!.params).toEqual(RESULT_VERDICT_PARAMS);
     expect(ctx.llm.calls[0]!.params).toMatchObject({ maxTokens: 2048, uncappedEffort: 'medium' });
     expect(ctx.llm.calls[0]!.params).not.toHaveProperty('effort');
-    expect(ctx.llm.calls[1]!.params).toEqual(VALIDATION_PARAMS);
+    expect(ctx.llm.calls[1]!.params).toEqual(PLAN_VERDICT_PARAMS);
+    expect(ctx.llm.calls[1]!.params).toMatchObject({ maxTokens: 2048, uncappedEffort: 'medium' });
+    expect(ctx.llm.calls[1]!.params).not.toHaveProperty('effort');
     expect(VALIDATION_PARAMS).not.toHaveProperty('uncappedEffort');
   });
 

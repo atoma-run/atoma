@@ -29,25 +29,30 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
 
 const { ClaudeCliLlmClient } = await import('../src/core/llmClaudeCli.js');
 
-it('sends the verdict params\' uncappedEffort on Sonnet, reports it, and sends none for a plan review or Haiku', async () => {
-  const { RESULT_VERDICT_PARAMS, VALIDATION_PARAMS } = await import('../src/atoms/verdict.js');
+it('sends the verdict params\' uncappedEffort on Sonnet, reports it, and sends none for VALIDATION_PARAMS or Haiku', async () => {
+  const { PLAN_VERDICT_PARAMS, RESULT_VERDICT_PARAMS, VALIDATION_PARAMS } = await import('../src/atoms/verdict.js');
   const client = new ClaudeCliLlmClient({ env: { HOME: '/platform' } });
   const stream = () => resultOnlyStream({ type: 'result', subtype: 'success', result: '{"approved":true,"reasoning":"ok"}', usage: { input_tokens: 1, output_tokens: 1 } });
   const first = queryMock.mock.calls.length;
   queryMock.mockImplementationOnce(stream());
   const verdict = await client.complete({ model: 'own:anthropic:sonnet', systemPrompt: 's', userContent: 'u', role: 'validate-result', params: RESULT_VERDICT_PARAMS });
   queryMock.mockImplementationOnce(stream());
-  const planReview = await client.complete({ model: 'own:anthropic:sonnet', systemPrompt: 's', userContent: 'u', role: 'validate-plan', params: VALIDATION_PARAMS });
+  // The root's re-review after a reviewer fault passes VALIDATION_PARAMS explicitly.
+  const faultReview = await client.complete({ model: 'own:anthropic:sonnet', systemPrompt: 's', userContent: 'u', role: 'validate-plan', params: VALIDATION_PARAMS });
   queryMock.mockImplementationOnce(stream());
   const haiku = await client.complete({ model: 'own:anthropic:haiku', systemPrompt: 's', userContent: 'u', role: 'validate-result', params: RESULT_VERDICT_PARAMS });
   queryMock.mockImplementationOnce(stream());
   const opus = await client.complete({ model: 'own:anthropic:opus', systemPrompt: 's', userContent: 'u', role: 'validate-result', params: RESULT_VERDICT_PARAMS });
+  queryMock.mockImplementationOnce(stream());
+  const planVerdict = await client.complete({ model: 'own:anthropic:sonnet', systemPrompt: 's', userContent: 'u', role: 'validate-plan', params: PLAN_VERDICT_PARAMS });
   const sent = queryMock.mock.calls.slice(first).map((call) => call[0].options);
+  expect(sent[4]).toMatchObject({ model: 'sonnet', effort: 'medium' });
+  expect(planVerdict.servedEffort).toBe('medium');
   expect(sent[0]).toMatchObject({ model: 'sonnet', effort: 'medium' });
   expect(sent[0]).not.toHaveProperty('thinking');
   expect(verdict.servedEffort).toBe('medium');
   expect(sent[1]).not.toHaveProperty('effort');
-  expect(planReview.servedEffort).toBeUndefined();
+  expect(faultReview.servedEffort).toBeUndefined();
   expect(sent[2]).not.toHaveProperty('effort');
   expect(sent[2]).toMatchObject({ model: 'haiku', thinking: { type: 'disabled' } });
   expect(haiku.servedEffort).toBeUndefined();

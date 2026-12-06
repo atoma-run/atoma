@@ -656,11 +656,30 @@ export const VALIDATION_PARAMS: GenerationParams = { temperature: 0, maxTokens: 
  * `medium` is what the replay of 42 recorded verdicts supports; `low` approved
  * half of what `medium` refused and made three of eleven criteria reviews
  * refuse while judging every criterion met
- * (records/measurements/validator-effort-2026-12-03.md). Plan reviews keep
- * VALIDATION_PARAMS, and so do the reviews of a text delivery on tier 2:
- * neither was on record to replay.
+ * (records/measurements/validator-effort-2026-12-03.md). The reviews of a
+ * text delivery on tier 2 keep VALIDATION_PARAMS: none was on record to replay.
  */
 export const RESULT_VERDICT_PARAMS: GenerationParams = { ...VALIDATION_PARAMS, uncappedEffort: 'medium' };
+
+/**
+ * The params of a PLAN verdict on the validation model: `llmVerdict`'s
+ * default for that subject, so a cell's review of a molecule plan, the root's
+ * first review of a cell plan (with or without suites), and the Decision's
+ * audit of a plan it approved (`jev-audit`, off the run's path; its effort
+ * moved as a result audit's did on 2026-12-03, so audits before and after
+ * differ in effort). Same reason as a result verdict:
+ * on the Claude CLI the 2,048 cap is advisory, and those reviews on Sonnet
+ * took 4 to 160 seconds and up to 15,000 output tokens (run 9965c091,
+ * 2026-12-06: six cell-plan reviews, 8.5 minutes, about 5 of them on the
+ * critical path). The 14 recorded unpinned Sonnet plan reviews replayed at
+ * `medium` gave the recorded decision 13 times (12 for their own replay),
+ * named the same defects in every refusal, and took half the time
+ * (records/measurements/plan-review-effort-2026-12-06.md). Defined apart from
+ * RESULT_VERDICT_PARAMS because each rests on its own measurement. A caller's
+ * own params still win: the root delegation review, the re-review after a
+ * reviewer fault, the root review of a text delivery.
+ */
+export const PLAN_VERDICT_PARAMS: GenerationParams = { ...VALIDATION_PARAMS, uncappedEffort: 'medium' };
 
 /**
  * Cap on how much of an active skill's body is shown to the validator for
@@ -1067,9 +1086,10 @@ export async function llmVerdict(args: {
     fanOutChallenged?: string;
   };
   /**
-   * Defaults to RESULT_VERDICT_PARAMS for a RESULT and VALIDATION_PARAMS for a
+   * Defaults to RESULT_VERDICT_PARAMS for a RESULT and PLAN_VERDICT_PARAMS for a
    * PLAN. The root delegation review passes its own (src/core/AGENTS.md), and
-   * the root review of a text delivery passes VALIDATION_PARAMS.
+   * the root review of a text delivery and the root's re-review after a
+   * reviewer fault pass VALIDATION_PARAMS.
    */
   params?: GenerationParams;
   ctx: RunContext;
@@ -1288,7 +1308,7 @@ export async function llmVerdict(args: {
   const request = {
     model: args.model,
     systemPrompt: VALIDATION_SYSTEM_PROMPT,
-    params: args.params ?? (args.subject === 'RESULT' ? RESULT_VERDICT_PARAMS : VALIDATION_PARAMS),
+    params: args.params ?? (args.subject === 'RESULT' ? RESULT_VERDICT_PARAMS : PLAN_VERDICT_PARAMS),
     signal: args.ctx.signal,
     role,
     actor: { name: args.supervisorName, tier: args.supervisorTier },

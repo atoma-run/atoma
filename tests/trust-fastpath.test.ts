@@ -5,6 +5,8 @@ import { L1Atom } from '../src/atoms/L1Atom.js';
 import { L2Atom } from '../src/atoms/L2Atom.js';
 import { L3Atom } from '../src/atoms/L3Atom.js';
 import { TRUST_THRESHOLD_SUCCESSES } from '../src/atoms/cost.js';
+import { PLAN_VERDICT_PARAMS } from '../src/atoms/verdict.js';
+import { modelForTier } from '../src/core/models.js';
 import { INTERNAL_VALIDATION_FAILED_PREFIX } from '../src/atoms/L1Atom.js';
 import { withOwnFallbackLoopFacts, withoutExecutorLoopFacts } from '../src/atoms/resultGates.js';
 import { FALLBACK_OPUS } from './tier-pins.js';
@@ -206,6 +208,25 @@ describe('trust fast-path in validators', () => {
 
     expect(trustEvents).toHaveLength(0);
     expect(ctx.llm.calls).toHaveLength(1);
+  });
+
+  // records/measurements/plan-review-effort-2026-12-06.md: a cell's review of a
+  // molecule plan was 8 of the 14 unpinned Sonnet plan reviews replayed.
+  it('reviews an untrusted molecule plan with PLAN_VERDICT_PARAMS on the validation model', async () => {
+    const reg = new AtomRegistry(openDb(':memory:'));
+    reg.create(2, seed);
+    reg.create(1, seed);
+    const l2 = L2Atom.fromType(reg.getByName('Tracheid')!, reg);
+    const l1 = L1Atom.fromType(reg.getByName('Water')!);
+    const ctx = makeCtx();
+    ctx.llm.enqueueText(JSON.stringify({ approved: true, reasoning: 'real verdict' }));
+
+    await l2.validatePlan(l1, makePlan({ reasoning: 'r', proposedAction: 'a', expectedOutput: 'e' }), { description: 't' }, ctx);
+
+    expect(ctx.llm.calls).toHaveLength(1);
+    expect(ctx.llm.calls[0]?.role).toBe('validate-plan');
+    expect(ctx.llm.calls[0]?.model).toBe(modelForTier(1));
+    expect(ctx.llm.calls[0]?.params).toEqual(PLAN_VERDICT_PARAMS);
   });
 
   // Production run dfa20873 (2026-10-03): a molecule the deadline had cut to
