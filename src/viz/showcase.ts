@@ -1,5 +1,7 @@
 import path from 'node:path';
 import type { ProjectRun } from '../contracts/projects.js';
+import { RUN_ENGLISH_UNDETERMINED, isSettled, isTranslated, type RunEnglish } from '../contracts/runEnglish.js';
+import type { RunEnglishWriter } from '../projects/runEnglish.js';
 import { projectRunHostRedactions, redactHostPaths } from '../projects/hostPaths.js';
 import { resolveProjectRunTraceFile, type ProjectStore } from '../projects/store.js';
 import { readBoundedRunFile } from './runIndex.js';
@@ -82,6 +84,8 @@ export interface ShowcaseEpisode {
   readonly sentBack: number;
   readonly files: readonly ShowcaseFile[];
   readonly textDelivery: boolean;
+  /** ISO 639 code of the language the request was written in, when `title` and `request` are its English rendition. */
+  readonly translatedFrom?: string;
 }
 
 export interface ShowcaseEntry {
@@ -140,7 +144,7 @@ export function titleFromGoal(goal: string): string {
   return `${(cut > SHOWCASE_TITLE_MAX / 2 ? room.slice(0, cut) : room).trimEnd()}…`;
 }
 
-function episodeOf(run: ProjectRun): ShowcaseEpisode {
+function episodeOf(run: ProjectRun, english?: RunEnglish): ShowcaseEpisode {
   const elapsedMs = run.startedAt && run.endedAt ? Date.parse(run.endedAt) - Date.parse(run.startedAt) : NaN;
   // A text delivery hands over an answer. Its manifest is still the whole
   // workspace inventory, which on an imported repository is the client's own
@@ -150,10 +154,12 @@ function episodeOf(run: ProjectRun): ShowcaseEpisode {
     .filter((file) => !path.posix.basename(file.path).startsWith('.'))
     .slice(0, SHOWCASE_FILES_MAX)
     .map((file) => ({ path: file.path, size: file.size }));
+  const translated = english && isTranslated(english) ? english : null;
   return {
     id: run.projectRunId,
-    title: run.title ?? titleFromGoal(run.goal),
-    request: run.goal,
+    title: translated?.title ?? run.title ?? titleFromGoal(run.goal),
+    request: translated?.request ?? run.goal,
+    ...(translated ? { translatedFrom: translated.language } : {}),
     endedAt: run.endedAt,
     durationS: Number.isFinite(elapsedMs) && elapsedMs >= 0 ? Math.round(elapsedMs / 1000) : null,
     costUsd: run.stats?.costUsd ?? null,
@@ -168,8 +174,17 @@ const sum = (values: readonly (number | null)[]): number | null => {
   return known.length === 0 ? null : known.reduce((total, value) => total + value, 0);
 };
 
-/** Group public runs by project (an identity that never leaves this function), newest entry first. */
-export function buildShowcase(runs: readonly ProjectRun[]): ShowcaseEntry[] {
+/**
+ * Group public runs by project (an identity that never leaves this function), newest entry first.
+ * `english` carries the renditions to print. A run `held` back is left out of
+ * its entry, which keeps the id of the project's earliest public run all the
+ * same: a story's address does not move while an early run waits.
+ */
+export function buildShowcase(
+  runs: readonly ProjectRun[],
+  english: ReadonlyMap<string, RunEnglish> = new Map(),
+  held: ReadonlySet<string> = new Set()
+): ShowcaseEntry[] {
   const byProject = new Map<string, ProjectRun[]>();
   for (const run of [...runs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const group = byProject.get(run.projectId);
@@ -177,11 +192,13 @@ export function buildShowcase(runs: readonly ProjectRun[]): ShowcaseEntry[] {
     else byProject.set(run.projectId, [run]);
   }
   const entries: ShowcaseEntry[] = [];
-  for (const group of byProject.values()) {
-    const episodes = group.map(episodeOf);
+  for (const all of byProject.values()) {
+    const group = all.filter((run) => !held.has(run.projectRunId));
+    if (group.length === 0) continue;
+    const episodes = group.map((run) => episodeOf(run, english.get(run.projectRunId)));
     const latest = group[group.length - 1]!;
     entries.push({
-      id: group[0]!.projectRunId,
+      id: all[0]!.projectRunId,
       kind: classifyShowcase(latest),
       episodes,
       endedAt: latest.endedAt,
@@ -239,6 +256,37 @@ export interface ShowcaseSource {
 }
 
 /**
+ * How long a run with no English rendition yet is kept off the pages while the
+ * host can write one, counted from the later of its end and its project's last
+ * change (listing a project is one). Writing takes seconds; past this bound
+ * (an outage, a refused credential) the run is shown as it was written rather
+ * than never. A run that ended and was listed long ago is therefore never
+ * hidden for want of a record: the day this rule arrived, the page stayed full
+ * while the records of everything already on it were written.
+ */
+export const SHOWCASE_ENGLISH_HOLD_MS = 10 * 60_000;
+/**
+ * After a writing call that recorded nothing (an outage, a timeout, a store
+ * that refused the write): the whole queue rests this long, and the same run
+ * twice as long after each of its own failures, up to `SHOWCASE_ENGLISH_RETRY_MAX_MS`.
+ */
+export const SHOWCASE_ENGLISH_RETRY_MS = 5 * 60_000;
+export const SHOWCASE_ENGLISH_RETRY_MAX_MS = 6 * 60 * 60_000;
+
+/**
+ * What lets the showcase read in English (owner decision 2026-12-06): where
+ * renditions are kept, and the host's writer. With no writer (a host whose
+ * tier 1 is a machine login) nothing is written or held back; renditions
+ * already on record are still printed.
+ */
+export interface ShowcaseEnglish {
+  readonly store: Pick<ProjectStore, 'runEnglishOf' | 'recordRunEnglish' | 'getProject'>;
+  readonly writer: RunEnglishWriter | null;
+  /** The wall clock stored instants are compared with; `Date.now` by default. */
+  readonly wallNow?: () => number;
+}
+
+/**
  * A showcase over the store, rebuilt at most once per TTL. An episode's answer
  * is read from its trace once per build and kept with the list, so an
  * anonymous GET never re-reads and re-parses a trace within the TTL. The
@@ -246,28 +294,123 @@ export interface ShowcaseSource {
  * keep a build, and every run it still shows, for as long as the step. A clock
  * that does go back (an injected one) expires the build rather than stretching
  * it.
+ *
+ * ENGLISH. A run is printed from its English rendition
+ * (`src/contracts/runEnglish.ts`): the request's own text when it is English,
+ * its translation otherwise. With a writer, a run that has none (or an
+ * unsettled one: an older writer's, or a paid reply that wrote nothing) is
+ * queued, ONE call at a time and never twice at once, and a RECENT run with
+ * nothing usable (`SHOWCASE_ENGLISH_HOLD_MS`) is held back meanwhile, so a new
+ * delivery or a newly listed project does not appear in another language
+ * first. A failure rests the whole queue: an outage costs one call per rest,
+ * not one per run. Nothing is decided here about a text's language: the
+ * record says it.
+ *
+ * What it does not promise: file names are printed as delivered; a request
+ * written in English is English whatever its answer's language; and past the
+ * hold, a run the writer could not settle shows as it was written.
  */
 export function createShowcaseSource(
   store: Pick<ProjectStore, 'listShowcaseRuns'>,
-  now: () => number = () => performance.now()
+  now: () => number = () => performance.now(),
+  english: ShowcaseEnglish | null = null
 ): ShowcaseSource {
   let built: {
     at: number;
     runs: Map<string, ProjectRun>;
     entries: ShowcaseEntry[];
     answers: Map<string, string | null>;
+    english: Map<string, RunEnglish>;
   } | null = null;
+  const writer = english?.writer ?? null;
+  /** Unpaid failures of a run in this process, and when it may be tried again. */
+  const failures = new Map<string, { count: number; retryAt: number }>();
+  const queued = new Map<string, { run: ProjectRun; attempts: number }>();
+  const inFlight = new Set<string>();
+  let restUntil = Number.NEGATIVE_INFINITY;
+  const failed = (id: string): void => {
+    const count = (failures.get(id)?.count ?? 0) + 1;
+    const at = now();
+    failures.set(id, { count, retryAt: at + Math.min(SHOWCASE_ENGLISH_RETRY_MS * 2 ** (count - 1), SHOWCASE_ENGLISH_RETRY_MAX_MS) });
+    restUntil = at + SHOWCASE_ENGLISH_RETRY_MS;
+  };
+  const pump = (): void => {
+    if (!writer || !english || inFlight.size > 0 || queued.size === 0) return;
+    const at = now();
+    if (at < restUntil && at >= restUntil - SHOWCASE_ENGLISH_RETRY_MS) return;
+    const [id, { run, attempts }] = queued.entries().next().value!;
+    queued.delete(id);
+    inFlight.add(id);
+    void (async () => {
+      try {
+        // Off the caller's stack: the trace read below never delays a page.
+        await Promise.resolve();
+        const written = await writer({ goal: run.goal, title: run.title ?? null, answer: readShowcaseAnswer(run) });
+        if (!written) return failed(id);
+        const record = written.english.language === RUN_ENGLISH_UNDETERMINED
+          ? { ...written.english, attempts: attempts + 1 } : written.english;
+        if (!english.store.recordRunEnglish({ orgId: run.orgId, projectRunId: id, english: record, receipt: written.receipt })) {
+          // Another writer settled it, or the store kept a record this release cannot replace: asking again would pay again.
+          return failed(id);
+        }
+        failures.delete(id);
+        // The next read rebuilds, so the run appears as soon as it can.
+        built = null;
+      } catch (error) {
+        failed(id);
+        process.stderr.write(`[atoma showcase] English rendition failed for ${id}: ${String(error)}\n`);
+      } finally {
+        inFlight.delete(id);
+        pump();
+      }
+    })();
+  };
   const current = () => {
     if (built) {
       const age = now() - built.at;
       if (age >= 0 && age < SHOWCASE_TTL_MS) return built;
     }
     const runs = store.listShowcaseRuns();
+    const at = now();
+    const records = new Map<string, RunEnglish>();
+    const held = new Set<string>();
+    if (english) {
+      const stored = english.store.runEnglishOf(runs.map((run) => run.projectRunId));
+      const listed = new Set(runs.map((run) => run.projectRunId));
+      for (const id of [...failures.keys()]) if (!listed.has(id)) failures.delete(id);
+      queued.clear();
+      const wall = (english.wallNow ?? Date.now)();
+      const projectChanged = new Map<string, number>();
+      // Oldest first: an entry opens on its earliest run.
+      for (const run of runs) {
+        const id = run.projectRunId;
+        const record = stored.get(id);
+        if (record) records.set(id, record);
+        // `null` is a record a later release wrote: present, never paid for again.
+        if (!writer || record === null || (record && isSettled(record))) continue;
+        if (!record || record.language === RUN_ENGLISH_UNDETERMINED) {
+          let changed = projectChanged.get(run.projectId);
+          if (changed === undefined) {
+            changed = Date.parse(english.store.getProject(run.orgId, run.projectId)?.updatedAt ?? '');
+            projectChanged.set(run.projectId, changed);
+          }
+          const instants = [Date.parse(run.endedAt ?? ''), changed].filter((instant) => Number.isFinite(instant));
+          // A stored instant ahead of the clock (a stepped clock) holds, like a recent one.
+          if (instants.length > 0 && wall - Math.max(...instants) < SHOWCASE_ENGLISH_HOLD_MS) held.add(id);
+        }
+        if (inFlight.has(id)) continue;
+        const failure = failures.get(id);
+        if (failure && at < failure.retryAt && at >= failure.retryAt - SHOWCASE_ENGLISH_RETRY_MAX_MS) continue;
+        queued.set(id, { run, attempts: record?.language === RUN_ENGLISH_UNDETERMINED ? record.attempts ?? 1 : 0 });
+      }
+      pump();
+    }
     built = {
-      at: now(),
+      at,
       runs: new Map(runs.map((run) => [run.projectRunId, run])),
-      entries: buildShowcase(runs),
+      entries: buildShowcase(runs, records, held),
       answers: new Map(),
+      english: records,
     };
     return built;
   };
@@ -281,7 +424,15 @@ export function createShowcaseSource(
       const cached = state.answers.get(episodeId);
       if (cached !== undefined) return cached;
       const run = state.runs.get(episodeId);
-      const answer = run ? readShowcaseAnswer(run) : null;
+      const record = state.english.get(episodeId);
+      // The run's own answer decides whether there is one to show: a
+      // translation never outlives the trace it was made from, and is
+      // redacted again like any model text printed here.
+      const original = run ? readShowcaseAnswer(run) : null;
+      const translated = run && original !== null && record && isTranslated(record) && record.answer !== undefined
+        ? redactHostPaths(record.answer, projectRunHostRedactions(run)) : undefined;
+      const answer = translated === undefined ? original
+        : translated.length > SHOWCASE_ANSWER_MAX ? `${translated.slice(0, SHOWCASE_ANSWER_MAX)}…` : translated;
       state.answers.set(episodeId, answer);
       return answer;
     },

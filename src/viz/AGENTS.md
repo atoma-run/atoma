@@ -820,7 +820,7 @@ fail closed as before. The web service's executor dependency is one-way only.
   404. One store query (`listShowcaseRuns`), an allow-list projection
   (`showcase.ts`): title, request, numbers, file NAMES (none for a text answer: its manifest is the workspace it read), a text answer (its `answer` string when an executor wrapped it; escaped, then a fixed Markdown subset, never a link); never
   identities, paths, repositories or bytes. Server-rendered, all values
-  escaped, one script pinned by hash in its CSP. English only.
+  escaped, one script pinned by hash in its CSP. English only, the run's words included (owner decision 2026-12-06): with a host writer (`src/projects/runEnglish.ts`, the title's payer and `api:` rule) a run is printed from its English rendition (`runEnglishOf`; `en`, or title, request and text answer translated, with a "Translated from" line; the answer only while the run's own is readable, redacted again); one with none settled is queued, one call at a time and never twice, a failure resting the whole queue, and while its end or its project's last change (a listing) is under `SHOWCASE_ENGLISH_HOLD_MS` old a run with nothing usable is held back, its entry keeping its earliest run's id; older ones show as written meanwhile. No writer: nothing is written or held, records still print. Not promised: file names, an English request's answer, a run past the hold that the writer could not settle.
 - Categories follow delivered file formats, never words in the request. Software
   markers win over bundled assets; EPUB books win over WIF weaving patterns,
   then STL/3MF/STEP/STP models, then typefaces, then preview images. A BDF is a typeface;

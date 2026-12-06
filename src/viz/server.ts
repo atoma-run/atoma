@@ -152,6 +152,7 @@ import {
   resultsWaitingEventInput,
   startSelfExecutorControlPoll,
 } from '../projects/coordinator.js';
+import { hostRunEnglishWriter } from '../projects/runEnglish.js';
 import { hostRunTitler } from '../projects/runTitle.js';
 import { hostHostingSubdomainNamer } from '../projects/hostingSubdomain.js';
 import { createShowcaseSource, servesShowcaseHome, showcaseEnabled, type ShowcaseSource } from './showcase.js';
@@ -1158,7 +1159,8 @@ const PROJECTS_RUNTIME: ProjectsRuntime | null = (() => {
  */
 const SHOWCASE: ShowcaseSource | null =
   AUTH_RUNTIME && PROJECTS_RUNTIME && showcaseEnabled()
-    ? createShowcaseSource(PROJECTS_RUNTIME.store)
+    ? createShowcaseSource(PROJECTS_RUNTIME.store, undefined,
+      { store: PROJECTS_RUNTIME.store, writer: hostRunEnglishWriter(process.env) })
     : null;
 
 

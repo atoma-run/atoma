@@ -12,6 +12,7 @@ import { repositorySyncSchema, type RepositorySync } from '../contracts/reposito
 import { randomUUID } from 'node:crypto';
 import { compactRunSchema, type PageCursor, type ProjectPageInput, type RunPageInput } from '../contracts/clientExperience.js';
 import { orgRunLimitSchema, type OrgRunCapacity } from '../contracts/projects.js';
+import { RUN_ENGLISH_UNDETERMINED, runEnglishSchema, type RunEnglish } from '../contracts/runEnglish.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -985,6 +986,8 @@ export class ProjectStore {
         ['project_runs', 'title'],
         ['project_runs', 'title_receipt_json'],
         ['project_runs', 'requested_via_json'],
+        ['project_runs', 'english_json'],
+        ['project_runs', 'english_receipt_json'],
         ['project_run_acceptance', 'source'],
         ['project_publications', 'pull_request_url'],
         ['project_publications', 'seed_commit_sha'],
@@ -2027,6 +2030,57 @@ END;
     return row?.title_receipt_json
       ? runTitleReceiptSchema.parse(parseJson(row.title_receipt_json, 'run title receipt'))
       : null;
+  }
+
+  /**
+   * Keep a delivered run's English rendition for the showcase
+   * (`src/contracts/runEnglish.ts`), with what writing it cost. Written once
+   * per `version`: a second writer of the same version changes nothing and
+   * answers false. Replaced only by a later version of the writer, or while
+   * the record is undetermined (a paid reply that wrote nothing) or unreadable.
+   * `updated_at` is left alone, like a title's: the run did not change.
+   */
+  recordRunEnglish(input: {
+    readonly orgId: string;
+    readonly projectRunId: string;
+    readonly english: RunEnglish;
+    readonly receipt: RunTitleReceipt;
+  }): boolean {
+    const orgId = organisationIdSchema.parse(input.orgId);
+    const projectRunId = projectRunIdSchema.parse(input.projectRunId);
+    const english = runEnglishSchema.parse(input.english);
+    const receipt = runTitleReceiptSchema.parse(input.receipt);
+    return this.db
+      .prepare(`UPDATE project_runs SET english_json = ?, english_receipt_json = ?
+        WHERE org_id = ? AND project_run_id = ? AND status = 'delivered'
+          AND CASE WHEN english_json IS NULL OR NOT json_valid(english_json) THEN 1
+            ELSE COALESCE(json_extract(english_json, '$.version'), 0) < ?
+              OR json_extract(english_json, '$.language') = ? END`)
+      .run(JSON.stringify(english), JSON.stringify(receipt), orgId, projectRunId, english.version, RUN_ENGLISH_UNDETERMINED)
+      .changes === 1;
+  }
+
+  /**
+   * The English renditions recorded for these runs, by run id; a run without
+   * one is absent. `null` is a record this release cannot read (a later
+   * release wrote it): present, so nobody pays for it again. Read-only.
+   */
+  runEnglishOf(projectRunIds: readonly string[]): Map<string, RunEnglish | null> {
+    const found = new Map<string, RunEnglish | null>();
+    for (let offset = 0; offset < projectRunIds.length; offset += 200) {
+      const ids = projectRunIds.slice(offset, offset + 200).map((id) => projectRunIdSchema.parse(id));
+      const rows = this.db
+        .prepare(`SELECT project_run_id, english_json FROM project_runs
+          WHERE english_json IS NOT NULL AND project_run_id IN (${ids.map(() => '?').join(',')})`)
+        .all(...ids) as Array<{ project_run_id: string; english_json: string }>;
+      for (const row of rows) {
+        let stored: unknown;
+        try { stored = JSON.parse(row.english_json) as unknown; } catch { stored = undefined; }
+        const parsed = runEnglishSchema.safeParse(stored);
+        found.set(row.project_run_id, parsed.success ? parsed.data : null);
+      }
+    }
+    return found;
   }
 
   /**

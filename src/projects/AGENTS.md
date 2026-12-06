@@ -288,7 +288,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
   re-paid). A `sub:`/`own:` tier 1 names nothing: a tenant's goal must not cross
   a machine login. The trigger makes it immutable. A GitHub access interruption
   before model work is excluded, backfill included: it must spend no quota.
-- It is model text: display copy beside the goal, never in a journal `detail`.
+- It is model text: display copy beside the goal, never in a journal `detail`. So is a delivered run's English rendition for the showcase (`runEnglish.ts`, `english_json`): same payer and `api:` rule, written once per `RUN_ENGLISH_VERSION` by the showcase's reader ([src/viz](../viz/AGENTS.md#public-showcase)); a paid reply that wrote nothing is kept as language `und` and asked again at most `RUN_ENGLISH_MAX_ATTEMPTS` times.
 
 ## Repository visibility
 

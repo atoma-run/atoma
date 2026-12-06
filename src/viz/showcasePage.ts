@@ -415,6 +415,16 @@ export function renderAnswer(answer: string): string {
   return out.join('\n');
 }
 
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+
+/** Says, for a translated episode, that the words are not the requester's own. */
+function translationNote(episode: ShowcaseEpisode): string {
+  if (!episode.translatedFrom) return '';
+  let name: string | undefined;
+  try { name = LANGUAGE_NAMES.of(episode.translatedFrom); } catch { name = undefined; }
+  return `<p class="meta" style="display:block">Translated from ${esc(name ?? 'the original language')} by a model.</p>`;
+}
+
 function episodeSection(episode: ShowcaseEpisode, index: number, count: number, answer: string | null, kind: ShowcaseKind): string {
   const steps = [
     ['Read the request', 'Turned it into a list of things it would have to prove before calling the work done.', false],
@@ -440,7 +450,7 @@ function episodeSection(episode: ShowcaseEpisode, index: number, count: number, 
 ${count > 1 ? `<h2>Step ${index + 1} of ${count}</h2>` : ''}
 <div class="acts">
 <div class="act"><h3 style="color:#fbbf24">The request</h3><p class="req">${esc(episode.title)}</p>
-<details><summary>Read the full request</summary><p>${esc(episode.request)}</p></details></div>
+<details><summary>Read the full request</summary><p>${esc(episode.request)}</p></details>${translationNote(episode)}</div>
 <div class="act"><h3 style="color:#22d3ee">The journey</h3><ol class="steps">${steps
     .map(([title, text, back]) => `<li${back ? ' class="back"' : ''}><span class="dot"></span><div><b>${esc(title)}</b><span>${esc(text)}</span></div></li>`)
     .join('')}</ol></div>

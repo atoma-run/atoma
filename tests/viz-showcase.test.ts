@@ -13,6 +13,8 @@ import { closeStoreHandles } from '../src/core/stores.js';
 import { repoRoot } from '../src/mcp/run.js';
 import { ProjectHttpError, ProjectService } from '../src/projects/service.js';
 import { ProjectStore } from '../src/projects/store.js';
+import { RUN_ENGLISH_MAX_ATTEMPTS, RUN_ENGLISH_UNDETERMINED, RUN_ENGLISH_VERSION, type RunEnglish } from '../src/contracts/runEnglish.js';
+import type { RunEnglishInput, RunEnglishWritten } from '../src/projects/runEnglish.js';
 import { platformEventInputSchema, type PlatformEventInput } from '../src/contracts/platformEvents.js';
 import {
   buildShowcase,
@@ -20,6 +22,8 @@ import {
   createShowcaseSource,
   servesShowcaseHome,
   titleFromGoal,
+  SHOWCASE_ENGLISH_HOLD_MS,
+  SHOWCASE_ENGLISH_RETRY_MS,
   SHOWCASE_TTL_MS,
   type ShowcaseEntry,
   type ShowcaseKind,
@@ -1269,5 +1273,299 @@ describe('the legal pages', () => {
     expect(openAiAppsChallenge({ ATOMA_OPENAI_APPS_CHALLENGE: 'abc<script>' })).toBeNull();
     expect(openAiAppsChallenge({ ATOMA_OPENAI_APPS_CHALLENGE: '   ' })).toBeNull();
     expect(openAiAppsChallenge({})).toBeNull();
+  });
+});
+
+describe('the showcase reads in English', () => {
+  const RECEIPT = { model: 'api:zai:glm-4.5-air', inputTokens: 900, outputTokens: 300, costUsd: 0.001, generatedAt: '2026-12-06T12:00:00.000Z' };
+  const FRENCH = 'Corriger les étiquettes qui débordent du tableau en mobile, sans changer le reste de la page.';
+  const ENGLISH: RunEnglish = { version: RUN_ENGLISH_VERSION, language: 'fr', title: 'Fix overflowing table labels',
+    request: 'Fix the labels that overflow the table on mobile, without changing the rest of the page.' };
+  const IS_ENGLISH: RunEnglish = { version: RUN_ENGLISH_VERSION, language: 'en' };
+  const settle = async () => { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); };
+
+  /** A writer that answers what `reply` says for each run, and records what it was asked. */
+  function writerOf(reply: (input: RunEnglishInput) => RunEnglish | null) {
+    const asked: RunEnglishInput[] = [];
+    const writer = async (input: RunEnglishInput): Promise<RunEnglishWritten | null> => {
+      asked.push(input);
+      const english = reply(input);
+      return english ? { english, receipt: RECEIPT } : null;
+    };
+    return { asked, writer };
+  }
+
+  it('holds a new run back until its rendition is on record, then prints the translation and says so', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T10:00:00.000Z'));
+    const w = world();
+    const english = seedRun(w, w.admin, { goal: 'Build a guestbook', title: 'A guestbook', files: ['index.html'] });
+    vi.setSystemTime(new Date('2026-12-06T10:00:01.000Z'));
+    const french = seedRun(w, w.admin, { goal: FRENCH, title: 'Corriger les étiquettes', files: ['index.html'] });
+    let clock = 1_000;
+    const { asked, writer } = writerOf((input) => (input.goal === FRENCH ? ENGLISH : IS_ENGLISH));
+    const source = createShowcaseSource(w.store, () => clock, { store: w.store, writer });
+    // Nothing is known yet: neither run is shown, and the writer is asked off the caller's stack.
+    expect(source.entries()).toEqual([]);
+    expect(asked).toEqual([]);
+    await settle();
+    // One after the other, oldest first.
+    expect(asked.map((input) => input.goal)).toEqual(['Build a guestbook', FRENCH]);
+    expect(asked[1]).toEqual({ goal: FRENCH, title: 'Corriger les étiquettes', answer: null });
+    // A record landing rebuilds at once, inside the TTL.
+    const [entry] = source.entries();
+    expect(entry!.id).toBe(english);
+    expect(entry!.episodes.map((episode) => [episode.id, episode.title, episode.translatedFrom])).toEqual([
+      [english, 'A guestbook', undefined],
+      [french, 'Fix overflowing table labels', 'fr'],
+    ]);
+    expect(entry!.episodes[1]!.request).toBe(ENGLISH.request);
+    const story = renderShowcaseEntry(entry!, new Map(), null);
+    const index = renderShowcaseIndex(source.entries(), null);
+    expect(story).toContain('Translated from French by a model.');
+    expect(story).toContain(ENGLISH.request!);
+    for (const page of [story, index]) {
+      expect(page).not.toContain('Corriger');
+      expect(page).not.toContain('débordent');
+    }
+    expect(index).toContain('Fix overflowing table labels');
+    // Written once: a later build asks nothing, and a second source reads the record.
+    clock += SHOWCASE_TTL_MS;
+    source.entries();
+    await settle();
+    expect(asked).toHaveLength(2);
+    const again = writerOf(() => null);
+    expect(createShowcaseSource(w.store, () => 5, { store: w.store, writer: again.writer }).entries()[0]!.episodes).toHaveLength(2);
+    await settle();
+    expect(again.asked).toEqual([]);
+    // The run itself is what it was.
+    expect(w.store.getProjectRun(w.admin.orgId, french)).toMatchObject({ goal: FRENCH, title: 'Corriger les étiquettes' });
+  });
+
+  it('asks about a run once however many times the page is read while the call is out, one call at a time', async () => {
+    const w = world();
+    for (const goal of ['One', 'Two', 'Three']) seedRun(w, w.admin, { goal, files: ['index.html'] });
+    let clock = 0;
+    const asked: string[] = [];
+    const answers: Array<(written: RunEnglishWritten | null) => void> = [];
+    const source = createShowcaseSource(w.store, () => clock, { store: w.store, writer: (input) => {
+      asked.push(input.goal);
+      return new Promise((resolve) => { answers.push(resolve); });
+    } });
+    // Review 2026-12-06: every read past the TTL queued the run in flight again, and paid again.
+    for (let read = 0; read < 6; read += 1) {
+      source.entries();
+      await settle();
+      clock += SHOWCASE_TTL_MS;
+    }
+    expect(asked).toHaveLength(1);
+    answers[0]!({ english: IS_ENGLISH, receipt: RECEIPT });
+    await settle();
+    expect(asked).toHaveLength(2);
+    source.entries();
+    await settle();
+    expect(asked).toHaveLength(2);
+    answers[1]!({ english: IS_ENGLISH, receipt: RECEIPT });
+    await settle();
+    answers[2]!({ english: IS_ENGLISH, receipt: RECEIPT });
+    await settle();
+    expect(new Set(asked).size).toBe(3);
+    expect(source.entries()[0]!.episodes).toHaveLength(3);
+  });
+
+  it('keeps a story at the address of its earliest run while that run waits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T10:00:00.000Z'));
+    const w = world();
+    const first = seedRun(w, w.admin, { goal: FRENCH, files: ['index.html'] });
+    vi.setSystemTime(new Date('2026-12-06T10:00:01.000Z'));
+    const second = seedRun(w, w.admin, { goal: 'Add delete', title: 'Delete messages', files: ['index.html'] });
+    w.store.recordRunEnglish({ orgId: w.admin.orgId, projectRunId: second, english: IS_ENGLISH, receipt: RECEIPT });
+    const pending = new Promise<RunEnglishWritten | null>(() => { /* never answers */ });
+    const source = createShowcaseSource(w.store, () => 1_000, { store: w.store, writer: () => pending });
+    const [entry] = source.entries();
+    expect(entry!.id).toBe(first);
+    expect(entry!.episodes.map((episode) => episode.id)).toEqual([second]);
+    expect(source.entry(first)).not.toBeNull();
+    expect(buildShowcase(w.store.listShowcaseRuns(), new Map(), new Set([first, second]))).toEqual([]);
+  });
+
+  it('rests the whole queue after a failure, tries a run again later, and shows it as written once the wait is over', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const w = world();
+    const french = seedRun(w, w.admin, { goal: FRENCH, title: 'Corriger les étiquettes', files: ['index.html'] });
+    seedRun(w, w.admin, { goal: 'Second request', files: ['index.html'] });
+    let clock = 0;
+    let fail = true;
+    const asked: string[] = [];
+    const listedAt = Date.now();
+    const source = createShowcaseSource(w.store, () => clock, { store: w.store, wallNow: () => listedAt + clock, writer: async (input) => {
+      asked.push(input.goal);
+      if (fail) throw new Error('provider down');
+      return { english: input.goal === FRENCH ? ENGLISH : IS_ENGLISH, receipt: RECEIPT };
+    } });
+    expect(source.entries()).toEqual([]);
+    await settle();
+    // One call failed: the other run is not sent into the same outage.
+    expect(asked).toEqual([FRENCH]);
+    clock += SHOWCASE_TTL_MS;
+    expect(source.entries()).toEqual([]);
+    await settle();
+    expect(asked).toHaveLength(1);
+    // Past the rest the queue moves again, oldest first; a run that failed twice waits twice as long,
+    // so the next rest ends on the run behind it: an outage costs one call per rest.
+    clock = SHOWCASE_ENGLISH_RETRY_MS + 1;
+    source.entries();
+    await settle();
+    expect(asked).toEqual([FRENCH, FRENCH]);
+    clock = 2 * SHOWCASE_ENGLISH_RETRY_MS + 2;
+    source.entries();
+    await settle();
+    expect(asked).toEqual([FRENCH, FRENCH, 'Second request']);
+    // Past the hold both show as they were written.
+    clock = SHOWCASE_ENGLISH_HOLD_MS + 5_000;
+    expect(source.entries()[0]!.episodes.map((episode) => [episode.title, episode.translatedFrom]))
+      .toEqual([['Corriger les étiquettes', undefined], ['Second request', undefined]]);
+    // The provider is back: the next attempts land and the translation replaces the original.
+    fail = false;
+    clock += SHOWCASE_ENGLISH_RETRY_MS * 8;
+    source.entries();
+    await settle();
+    source.entries();
+    await settle();
+    expect(source.entries()[0]!.episodes[0]).toMatchObject({ id: french, title: 'Fix overflowing table labels', translatedFrom: 'fr' });
+    expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('provider down');
+  });
+
+  it('does not pay again for a record the store would not take', async () => {
+    const w = world();
+    seedRun(w, w.admin, { goal: FRENCH, files: ['index.html'] });
+    let clock = 0;
+    const { asked, writer } = writerOf(() => ENGLISH);
+    const source = createShowcaseSource(w.store, () => clock, { writer, store: {
+      runEnglishOf: () => new Map(), recordRunEnglish: () => false,
+      getProject: (orgId, projectId) => w.store.getProject(orgId, projectId),
+    } });
+    // Review 2026-12-06: a refused write invalidated the build, so every page read paid for the run again.
+    for (let read = 0; read < 5; read += 1) {
+      source.entries();
+      await settle();
+      clock += SHOWCASE_TTL_MS / 2;
+    }
+    expect(asked).toHaveLength(1);
+    // A record a later release wrote is present: never asked about, shown as written.
+    const unreadable = writerOf(() => ENGLISH);
+    const later = createShowcaseSource(w.store, () => 0, { writer: unreadable.writer, store: {
+      runEnglishOf: (ids) => new Map(ids.map((id) => [id, null])), recordRunEnglish: () => true,
+      getProject: (orgId, projectId) => w.store.getProject(orgId, projectId),
+    } });
+    expect(later.entries()[0]!.episodes[0]).toMatchObject({ request: FRENCH });
+    await settle();
+    expect(unreadable.asked).toEqual([]);
+  });
+
+  it('asks again a bounded number of times when a paid reply wrote nothing, then leaves the run as written', async () => {
+    const w = world();
+    const run = seedRun(w, w.admin, { goal: FRENCH, files: ['index.html'] });
+    let clock = 0;
+    const { asked, writer } = writerOf(() => ({ version: RUN_ENGLISH_VERSION, language: RUN_ENGLISH_UNDETERMINED }));
+    const listedAt = Date.now();
+    const source = createShowcaseSource(w.store, () => clock, { store: w.store, writer, wallNow: () => listedAt + clock });
+    for (let read = 0; read < 8; read += 1) {
+      // Held while recent: an undetermined record is not something to print in its place.
+      expect(source.entries()).toEqual(read < 3 ? [] : source.entries());
+      await settle();
+    }
+    expect(asked).toHaveLength(RUN_ENGLISH_MAX_ATTEMPTS);
+    expect(w.store.runEnglishOf([run]).get(run)).toEqual({ version: RUN_ENGLISH_VERSION, language: RUN_ENGLISH_UNDETERMINED, attempts: RUN_ENGLISH_MAX_ATTEMPTS });
+    expect(source.entries()[0]!.episodes[0]).toMatchObject({ request: FRENCH });
+    expect(source.entries()[0]!.episodes[0]!.translatedFrom).toBeUndefined();
+    clock += SHOWCASE_ENGLISH_HOLD_MS;
+    source.entries();
+    await settle();
+    expect(asked).toHaveLength(RUN_ENGLISH_MAX_ATTEMPTS);
+  });
+
+  it('prints the translated answer of a text delivery, redacted and bounded, only while the run still has its own', async () => {
+    const w = world();
+    const run = seedRun(w, w.admin, { goal: FRENCH, delivery: 'text', answer: 'La cause est la largeur fixe de la colonne. '.repeat(40) });
+    const { asked, writer } = writerOf(() => ({ ...ENGLISH, answer: `See ${homedir()}/work/styles.css. ${'The cause is the fixed width of the column. '.repeat(400)}` }));
+    const source = createShowcaseSource(w.store, () => 0, { store: w.store, writer });
+    source.entries();
+    await settle();
+    expect(asked[0]!.answer).toContain('La cause est la largeur fixe');
+    const [entry] = source.entries();
+    const answer = source.answer(entry!.id, run)!;
+    expect(answer).toContain('The cause is the fixed width of the column.');
+    expect(answer).toContain('See ~/work/styles.css.');
+    expect(answer).not.toContain(homedir());
+    expect(answer).toHaveLength(8_001);
+    // The trace is gone (retention): the stored translation is not printed in its place.
+    rmSync(join(w.root, 'runs', run, 'traces'), { recursive: true, force: true });
+    expect(createShowcaseSource(w.store, () => 0, { store: w.store, writer: null }).answer(entry!.id, run)).toBeNull();
+  });
+
+  it('prints what is on record with no writer and across writer versions, and writes once per version', async () => {
+    const w = world();
+    const french = seedRun(w, w.admin, { goal: FRENCH, title: 'Corriger les étiquettes', files: ['index.html'] });
+    const partial = seedRun(w, w.admin, { goal: 'Half done', outcome: 'partial', files: ['a.md'] });
+    const withoutWriter = () => [
+      createShowcaseSource(w.store, () => 0, { store: w.store, writer: null }),
+    ].map((source) => source.entries()[0]!.episodes.map((episode) => episode.title));
+    // A host that cannot write one holds nothing back and shows the run as written.
+    expect(withoutWriter()).toEqual([['Corriger les étiquettes']]);
+    expect(createShowcaseSource(w.store).entries()[0]!.episodes[0]!.translatedFrom).toBeUndefined();
+    const record = (english: RunEnglish, projectRunId = french) =>
+      w.store.recordRunEnglish({ orgId: w.admin.orgId, projectRunId, english, receipt: RECEIPT });
+    expect(record(ENGLISH, partial)).toBe(false);
+    expect(record({ version: RUN_ENGLISH_VERSION, language: RUN_ENGLISH_UNDETERMINED, attempts: 1 })).toBe(true);
+    // An undetermined record is replaced; a settled one of the same version is not.
+    expect(record(ENGLISH)).toBe(true);
+    expect(record({ ...ENGLISH, title: 'Another title' })).toBe(false);
+    expect(w.store.runEnglishOf([french, partial, randomUUID()])).toEqual(new Map([[french, ENGLISH]]));
+    expect(w.store.runEnglishOf([])).toEqual(new Map());
+    // On record: printed even by a host that lost its writer.
+    expect(withoutWriter()).toEqual([['Fix overflowing table labels']]);
+    // An older writer's record is still printed, never held back, while the current one rewrites it.
+    const older = { ...ENGLISH, version: RUN_ENGLISH_VERSION - 1 };
+    const { asked, writer } = writerOf(() => ({ ...ENGLISH, title: 'A later writer' }));
+    let stored: RunEnglish = older;
+    const source = createShowcaseSource(w.store, () => 0, { writer, store: {
+      runEnglishOf: () => new Map([[french, stored]]),
+      recordRunEnglish: (input) => { stored = input.english; return true; },
+      getProject: (orgId, projectId) => w.store.getProject(orgId, projectId),
+    } });
+    expect(source.entries()[0]!.episodes[0]!.title).toBe('Fix overflowing table labels');
+    await settle();
+    expect(asked).toHaveLength(1);
+    expect(source.entries()[0]!.episodes[0]!.title).toBe('A later writer');
+    expect(record({ ...ENGLISH, version: RUN_ENGLISH_VERSION + 1, title: 'A later release' })).toBe(true);
+    // Unreadable JSON in the column reads as present and unreadable, and can be replaced.
+    const db = new Database(w.dbPath);
+    db.prepare('UPDATE project_runs SET english_json = ? WHERE project_run_id = ?').run('{"version":', french);
+    db.close();
+    expect(w.store.runEnglishOf([french]).get(french)).toBeNull();
+    expect(record(ENGLISH)).toBe(true);
+  });
+
+  it('never hides a run that ended and was listed long ago while its record is written', async () => {
+    const w = world();
+    const old = seedRun(w, w.admin, { goal: 'Build a guestbook', title: 'A guestbook', files: ['index.html'] });
+    const later = Date.now() + SHOWCASE_ENGLISH_HOLD_MS + 60_000;
+    const { asked, writer } = writerOf(() => IS_ENGLISH);
+    const source = createShowcaseSource(w.store, () => 0, { store: w.store, writer, wallNow: () => later });
+    // Shown at once, as it was written, and asked about in the background all the same.
+    expect(source.entries()[0]!.episodes.map((episode) => episode.id)).toEqual([old]);
+    await settle();
+    expect(asked).toHaveLength(1);
+    expect(w.store.runEnglishOf([old]).get(old)).toEqual(IS_ENGLISH);
+    // Hiding then listing the project again is a recent change: a run without a record waits.
+    const fresh = seedRun(w, w.admin, { goal: FRENCH, files: ['index.html'] });
+    w.store.setProjectShowcase(w.admin.orgId, w.admin.projectId, 'hidden');
+    w.store.setProjectShowcase(w.admin.orgId, w.admin.projectId, 'listed');
+    const relisted = Date.parse(w.store.getProject(w.admin.orgId, w.admin.projectId)!.updatedAt);
+    const waiting = createShowcaseSource(w.store, () => 0, { store: w.store, writer: () => new Promise(() => { /* never */ }), wallNow: () => relisted + 1_000 });
+    expect(waiting.entries()[0]!.episodes.map((episode) => episode.id)).toEqual([old]);
+    expect(waiting.entries()[0]!.episodes.map((episode) => episode.id)).not.toContain(fresh);
   });
 });
