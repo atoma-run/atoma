@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type Anthropic from '@anthropic-ai/sdk';
-import { FIRST_EXECUTION_EFFORT, L1Atom } from '../src/atoms/L1Atom.js';
+import { FIRST_EXECUTION_EFFORT, FIRST_PLAN_EFFORT, L1Atom } from '../src/atoms/L1Atom.js';
+import { planBase } from '../src/core/atom.js';
 import { jevOutcomeReport } from '../src/atoms/jevOutcomes.js';
 import { forkBranch } from '../src/core/branchCtx.js';
 import { JEV_EFFORT_HOLDOUT_RATE, createJevDecider } from '../src/core/jev.js';
@@ -203,6 +204,63 @@ function ctxWith(spelledOut: number, openProblem: number, honours = true) {
   const jev = createJevDecider({ apiKey: KEY, effortHoldoutRate: 0, fetchImpl: server.impl, record: (info) => records.push(info) });
   return { ctx: { ...ctx, jev }, llm: ctx.llm, requests: server.requests, records };
 }
+
+const planReply = () => ({ text: jsonText({ reasoning: 'r', proposedAction: 'read, edit, check', expectedOutput: 'o' }), stopReason: 'end_turn' as const, usage: { inputTokens: 1, outputTokens: 1 } });
+
+describe('L1 plan effort', () => {
+  it('names the first-plan effort on a first plan, and never beside an effort the type pinned', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueue(planReply);
+    await molecule({ temperature: 0 }).plan({ description: 'Fix the chart labels.' }, ctx);
+    expect(ctx.llm.calls[0]!.role).toBe('plan');
+    // Read by the one transport whose own effort is `high`; every other ignores it.
+    expect(ctx.llm.calls[0]!.params).toEqual({ temperature: 0, uncappedEffort: FIRST_PLAN_EFFORT });
+    expect(FIRST_PLAN_EFFORT).toBe('low');
+    const delegated = makeCtx();
+    delegated.llm.enqueue(planReply);
+    await molecule().plan({ description: 'Fix the chart.', originalTask: { description: 'Fix two defects.' } }, delegated, []);
+    expect(delegated.llm.calls[0]!.params).toEqual({ uncappedEffort: FIRST_PLAN_EFFORT });
+    for (const pinned of [{ effort: 'high' }, { uncappedEffort: 'medium' }]) {
+      const pinnedCtx = makeCtx();
+      pinnedCtx.llm.enqueue(planReply);
+      await molecule(pinned).plan({ description: 'Fix the chart labels.' }, pinnedCtx);
+      expect(pinnedCtx.llm.calls[0]!.params).toEqual(pinned);
+    }
+  });
+
+  it('keeps the transport default once a plan or an execution of the task was refused, and in a remediation pass', async () => {
+    // The supervision loop hands back the plan its reviewer refused.
+    const refused = makeCtx();
+    refused.llm.enqueue(planReply);
+    await molecule().plan({ description: 'Fix the chart labels.' }, refused, [], { base: planBase(makePlan()) });
+    expect(refused.llm.calls[0]!.params).toEqual({});
+    // A plan asked after an execution of the same task reads that attempt.
+    const retried = makeCtx();
+    const atom = molecule();
+    retried.llm.enqueue(executeWith([call('run_shell', { cmd: 'node probe.js' })]));
+    retried.llm.enqueue(planReply);
+    await atom.execute({ description: 'Replay the recorded probes.' }, makePlan(), retried);
+    await atom.plan({ description: 'Replay the recorded probes.' }, retried);
+    expect(retried.llm.calls[1]!.userContent).toContain('== YOUR PREVIOUS ATTEMPT AT THIS TASK ==');
+    expect(retried.llm.calls[1]!.params).toEqual({});
+    for (const task of [
+      { description: 'Repair what the root refused.', inputs: { rootAcceptanceAttempt: 1 } },
+      { description: 'Repair the chart.', originalTask: { description: 'Fix two defects.', inputs: { rootAcceptanceAttempt: 1 } } },
+    ]) {
+      const remediation = makeCtx();
+      remediation.llm.enqueue(planReply);
+      await molecule().plan(task, remediation);
+      expect(remediation.llm.calls[0]!.params).toEqual({});
+    }
+  });
+
+  it('leaves a reasoning task\'s plan at the transport default', async () => {
+    const ctx = makeCtx();
+    ctx.llm.enqueue(planReply);
+    await molecule().plan({ description: 'Explain the trade-off.', executionMode: 'reasoning' }, ctx);
+    expect(ctx.llm.calls[0]!.params).toEqual({});
+  });
+});
 
 describe('L1 execution effort', () => {
   it('carries the effort Jev set on the execute call', async () => {

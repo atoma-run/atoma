@@ -1,4 +1,4 @@
-import { Atom } from '../core/atom.js';
+import { Atom, type PlanContext } from '../core/atom.js';
 import { REASONING_EXECUTION_GUIDANCE, REASONING_PLAN_GUIDANCE } from '../contracts/taskExecution.js';
 import { reasoningPrompt, rootPassOf, taskContextLines } from './taskContext.js';
 import type {
@@ -39,6 +39,17 @@ export const SCRATCH_DIRECTORY = '.atoma-scratch';
  * `high` ([measurement](../../records/measurements/first-execution-effort-2026-12-05.md)).
  */
 export const FIRST_EXECUTION_EFFORT = 'low' as const;
+/**
+ * What a first plan names on the same transport: a tool-free call whose reply
+ * is the same size at every effort and whose hidden reasoning is not
+ * ([measurement](../../records/measurements/first-plan-effort-2026-12-06.md)).
+ */
+export const FIRST_PLAN_EFFORT = 'low' as const;
+
+/** No root pass has judged this task yet. A delegated molecule reads the count on the original task only: `delegatedTaskContext` withholds it from a child's own inputs. */
+function beforeRootJudgement(task: Task): boolean {
+  return rootPassOf(task) === 0 && rootPassOf(task.originalTask ?? {}) === 0;
+}
 
 /** A molecule that can write a file can write a document: it reads the documentation rule. */
 function writesFiles(tools: readonly { readonly name: string }[]): boolean {
@@ -418,7 +429,7 @@ export class L1Atom extends Atom {
     });
   }
 
-  async plan(task: Task, ctx: RunContext): Promise<Plan> {
+  async plan(task: Task, ctx: RunContext, _feedback?: readonly string[], context?: PlanContext): Promise<Plan> {
     const tools = task.executionMode === 'reasoning' ? [] : this.tools;
     const previous = this.previousAttempt(task, ctx);
     const toolCatalog =
@@ -479,13 +490,22 @@ export class L1Atom extends Atom {
       .filter(Boolean)
       .join('\n');
 
+    // A FIRST plan of tool work names its effort for the transport that would
+    // otherwise reason at its own `high` (the Claude CLI, alone in reading
+    // `uncappedEffort`). A plan asked again after the reviewer refused one
+    // (`context.base`), after a refused execution, or in a root remediation
+    // pass keeps that transport's default, like the execution below. A
+    // reasoning task's plan is not covered: none was measured.
+    const firstPlan = task.executionMode !== 'reasoning' && context?.base === undefined && previous === null && beforeRootJudgement(task);
+    const planParams: GenerationParams = firstPlan && this.params.effort === undefined && this.params.uncappedEffort === undefined
+      ? { ...this.params, uncappedEffort: FIRST_PLAN_EFFORT } : this.params;
     // Plan is pure reasoning — don't pass the executor here or the LLM may
     // perform the work during planning and return prose instead of a plan JSON.
     const resp = await ctx.llm.complete(
       this.toLlmRequest('plan', {
         ...(task.executionMode === 'reasoning' ? { systemPromptOverride: REASONING_PLAN_GUIDANCE } : {}),
         userContent,
-        params: this.params,
+        params: planParams,
         signal: ctx.signal,
       })
     );
@@ -686,9 +706,7 @@ ${previousAttempt}` : '',
     // Claude CLI, alone in reading `uncappedEffort`). A retry after a refusal
     // and every execution of a root remediation pass keep that transport's
     // default, so work refused at the lower effort is redone at full depth.
-    // A delegated molecule reads the pass count on the original task only:
-    // `delegatedTaskContext` withholds it from a child's own inputs.
-    const firstExecution = previousAttempt === null && rootPassOf(task) === 0 && rootPassOf(task.originalTask ?? {}) === 0;
+    const firstExecution = previousAttempt === null && beforeRootJudgement(task);
     const executionParams: GenerationParams = effort !== undefined ? { ...this.params, effort }
       : this.params.effort === undefined && this.params.uncappedEffort === undefined && firstExecution
         ? { ...this.params, uncappedEffort: FIRST_EXECUTION_EFFORT } : this.params;
