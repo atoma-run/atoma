@@ -78,6 +78,7 @@ import {
   STRATEGY_MAX_TOKENS,
   ROOT_DELEGATION_REVIEW_PARAMS,
   TaskChildrenMemo,
+  thinkingReviewModels,
 } from './cost.js';
 import {
   browserHolderFor,
@@ -423,7 +424,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
   readonly tier: Tier = 3;
   readonly model: string;
   readonly validationModel: string;
-  /** The root delegation review's model when pinned; `modelForTier(2)` otherwise (`rootReviewModel`). */
+  /** The root delegation review's model when pinned; `thinkingReviewModels().review` otherwise (`rootReviewModel`). */
   private readonly rootReviewModelPin: string | undefined;
 
   private registry: AtomRegistry;
@@ -644,9 +645,22 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
     return withRepairTrace(await this.execute(withPlannedDelivery(savedTask, plan), plan, ctx), repairs);
   }
 
-  /** The root review's model: tier 2, resolved when used so constructing an L3 never needs ATOMA_MODEL_L2. */
+  /** The root review's model (`thinkingReviewModels`), resolved when used so constructing an L3 never needs ATOMA_MODEL_L2. */
   private rootReviewModel(): string {
-    return this.rootReviewModelPin ?? modelForTier(2);
+    return this.rootReviewModelPin ?? thinkingReviewModels().review;
+  }
+
+  /**
+   * Where a root review that failed as the reviewer is read again: the
+   * validation model, unless the root review already runs on it (tiers pinned
+   * the other way round), then the other tier. Never the same model twice:
+   * a systematic misreading would repeat until the attempts ran out.
+   */
+  private rootFaultReviewModel(): string {
+    const review = this.rootReviewModel();
+    if (this.validationModel !== review) return this.validationModel;
+    const { review: first, other } = thinkingReviewModels();
+    return first === review ? other : first;
   }
 
   private rootApproval(plan: Plan, from: number, task: Task, reviewed: { review: DelegationReview; model: string }): RootDelegationApproval {
@@ -661,7 +675,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
   private recordedRootApproval(plan: Plan, task: Task, approval: RootDelegationApproval | undefined, completed: number): RootDelegationApproval | undefined {
     if (!approval || approval.from > completed) return undefined;
     const actor = this.rootActorKey();
-    const bound = [this.rootReviewModel(), this.validationModel]
+    const bound = [this.rootReviewModel(), this.rootFaultReviewModel(), this.validationModel]
       .some(model => approvalDigest({ plan, from: approval.from, task, actor, model }) === approval.digest);
     if (!bound) return undefined;
     // Zero tokens: the host's half of the review is re-run, never waived.
@@ -802,7 +816,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
         const block = await planSuiteFactsBlock(args.from ? { ...pending, subtasks: pending.subtasks.slice(args.from) } : pending, ctx);
         pendingFacts = [...(suites?.facts ?? []), ...(block ? [block] : [])];
       }
-      const model = reviewerFault ? this.validationModel : this.rootReviewModel();
+      const model = reviewerFault ? this.rootFaultReviewModel() : this.rootReviewModel();
       const reviewed = args.from ? { ...pending, subtasks: pending.subtasks.slice(args.from) } : pending;
       const reviewedBytes = JSON.stringify(reviewed);
       const verdict = await this.reviewRootDelegation(reviewed, args.reviewTask, ctx, args.allowDiscovery, model,
@@ -844,7 +858,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
           challengedPlans.add(reviewedBytes);
           fanOutChallenged = verdict.reasoning;
         }
-        ctx.logger.warn(`[l3] delegation reviewer failed (${verdict.reasoning.slice(0, 200)}); reviewing the same plan on ${this.validationModel}`);
+        ctx.logger.warn(`[l3] delegation reviewer failed (${verdict.reasoning.slice(0, 200)}); reviewing the same plan on ${this.rootFaultReviewModel()}`);
         continue;
       }
       if (verdict.delegationRefusal === 'fan-out' && args.continuation) {
@@ -2161,9 +2175,9 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
   /**
    * The delegation-contract review of a child plan carrying suites. A reviewer
    * fault (unfinished, unparseable, unclassified) is the reviewer's, not the
-   * plan's: the SAME plan is reviewed once more, UP on the root review's model
-   * and parameters (the root re-reviews the other way, down on the validation
-   * model, `reviewedRootPlan`). A second fault is returned as a `reviewer`
+   * plan's: the SAME plan is reviewed once more, on the other review model with
+   * the root review's parameters (the root re-reviews the other way, on the
+   * validation model, `reviewedRootPlan`; `thinkingReviewModels`). A second fault is returned as a `reviewer`
    * refusal, which `superviseLoop` neither coaches, counts as a repeat nor
    * charges to the plan budget; after `MAX_PLAN_REVIEW_FAULTS` the parent takes
    * over with no trust failure and no branch. Thrown, it ended the run over a
@@ -2195,7 +2209,8 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
     const first = await attempt(undefined, challenge ? { challengeFanOut: true } : undefined);
     if (first.approved || first.delegationRefusal !== 'reviewer') return first;
     if (first.fanOutChallenge && reviewKey) this.fanOutChallengedPlans.add(reviewKey);
-    const model = this.rootReviewModel();
+    // The first review ran on the validation model: the second is the other reader.
+    const model = this.rootReviewModel() !== this.validationModel ? this.rootReviewModel() : this.rootFaultReviewModel();
     ctx.logger.warn(`[l3] delegation reviewer failed on ${child.name}'s plan (${first.reasoning.slice(0, 200)}); reviewing the same plan on ${model}`);
     // A repair the host could not apply, or a fan-out the approval contradicted, is named to the
     // re-review (ATOMA_REVIEW_REPAIR), never repeated blind.

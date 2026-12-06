@@ -13,6 +13,8 @@ import type {
   Task,
   Tier,
 } from '../core/types.js';
+import { pricesFor } from '../core/metrics.js';
+import { tryParseModelSelector } from '../contracts/modelSelector.js';
 import { modelForTier } from '../core/models.js';
 import { taxonomyForTier } from '../core/taxonomy.js';
 import { parseWith } from './json.js';
@@ -277,7 +279,7 @@ export const STRATEGY_MAX_TOKENS = 16_384;
 /**
  * Output cap for the reviews of a PLAN that run on a thinking budget: the root
  * delegation review (`ROOT_DELEGATION_REVIEW_PARAMS`) and the second attempt
- * of a child-plan review (`L3Atom`), which re-asks the tier-2 model after the
+ * of a child-plan review (`L3Atom`), which re-asks the other review model after the
  * first, VALIDATION_PARAMS one failed. UNMEASURED, and not independent of plan
  * size: the review writes one disposition per subtask with reasons up to
  * 2,000 characters, and its thinking grows with the suites it reads. It stays
@@ -289,19 +291,56 @@ export const PLAN_REVIEW_MAX_TOKENS = 8000;
 
 /**
  * The parameters of the delegation reviews that run on a thinking tier
- * (`modelForTier(2)`): the ROOT review, because three refusals end the run
+ * (`thinkingReviewModels`): the ROOT review, because three refusals end the run
  * and each one costs a top-tier replan, and the RE-REVIEW of a child plan
  * whose first review, on the validation model, failed as the reviewer
  * (`L3Atom.reviewChildDelegation`). They are the only validators with an
- * effort pin (src/atoms/AGENTS.md, src/core/AGENTS.md). The two re-review in
- * opposite directions: a root review that fails as the reviewer is re-asked
- * DOWN on the validation model with VALIDATION_PARAMS (`L3Atom.reviewedRootPlan`);
- * a child review is re-asked UP here. The cap is PLAN_REVIEW_MAX_TOKENS: it is
+ * effort pin (src/atoms/AGENTS.md, src/core/AGENTS.md). A review that fails as
+ * the reviewer is re-asked on the OTHER of the two models: the root's with
+ * VALIDATION_PARAMS (`L3Atom.reviewedRootPlan`), a child's with these, so the
+ * same plan is never read twice by one model. The cap is PLAN_REVIEW_MAX_TOKENS: it is
  * a cap, not a target, and it includes adaptive thinking, which
  * VALIDATION_PARAMS' 2048 would leave no room for. Effort is pinned as on
  * strategy calls.
  */
 export const ROOT_DELEGATION_REVIEW_PARAMS: GenerationParams = { temperature: 0, maxTokens: PLAN_REVIEW_MAX_TOKENS, effort: 'medium' };
+
+/**
+ * The two models those reviews are read on: `review` first, `other` when the
+ * first reader failed as the reviewer.
+ *
+ * `review` is tier 2, as since 2026-10-16, when the root review left the
+ * validation model because Haiku's refusals ended runs after top-tier
+ * planning calls; "tier 2" then meant the stronger of the two lower tiers. A
+ * run may pin them the other way round (molecules on Sonnet, cells on Haiku):
+ * run 022520f5 (2026-12-06) had its Opus root plan refused three times by
+ * Haiku, twice for suites that import what the plan tells the child to add,
+ * and failed without executing. The recorded review approved that plan 3
+ * times of 3 on Sonnet and refused it 3 of 3 on Haiku
+ * (records/incidents/root-review-model-2026-12-06.md).
+ *
+ * So the two swap when the run itself says tier 1 is the dearer model of the
+ * SAME vendor, both priced: the one case where the host holds an ordering of
+ * the two. Across vendors list prices order nothing (a small model of one
+ * vendor is priced above another's flagship), an unpriced or local model has
+ * no price to compare, and in every such case tier 2 stays the first reader,
+ * as before. Within a vendor an older generation may be the dearer one: it is
+ * then a model of the dearer class, which is what this asks for.
+ */
+export function thinkingReviewModels(env: NodeJS.ProcessEnv = process.env): { readonly review: string; readonly other: string } {
+  const tier2 = modelForTier(2, env);
+  const tier1 = modelForTier(1, env);
+  const vendor1 = tryParseModelSelector(tier1)?.vendor;
+  const [price1, price2] = [pricesFor(tier1).output, pricesFor(tier2).output];
+  const swapped = vendor1 !== undefined && vendor1 !== 'ollama' && vendor1 === tryParseModelSelector(tier2)?.vendor
+    && price2 > 0 && price1 > price2;
+  return swapped ? { review: tier1, other: tier2 } : { review: tier2, other: tier1 };
+}
+
+/** The first reader of a thinking review (`thinkingReviewModels`): the root delegation review's, and root text acceptance's. */
+export function thinkingReviewModel(env: NodeJS.ProcessEnv = process.env): string {
+  return thinkingReviewModels(env).review;
+}
 
 export function shouldTrustType(type: AtomType): boolean {
   return type.consecutiveSuccesses >= trustThreshold();

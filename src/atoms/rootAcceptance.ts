@@ -5,6 +5,7 @@ import { baseExecutorOf } from '../core/attestation.js';
 import type { Atom } from '../core/atom.js';
 import type { CriterionJudgement, Result, RunContext, Task } from '../core/types.js';
 import { modelForTier } from '../core/models.js';
+import { thinkingReviewModel } from './cost.js';
 import type { DeliveryKind } from '../contracts/taskExecution.js';
 import { RUN_ACTORS } from '../contracts/runActors.js';
 import { REMEDIATION_INPUTS } from '../contracts/runLanding.js';
@@ -629,8 +630,8 @@ async function acceptRootResultInternal(args: {
   for (const key of [...REMEDIATION_INPUTS, EARLIER_LISTED_INPUT]) delete acceptorInputs[key];
   const acceptorTask: Task = task.inputs ? { ...task, inputs: acceptorInputs } : task;
   const reviewRoot = (reconciliation = '') => llmVerdict({
-    ctx, model: modelForTier(args.delivery === 'text' ? 2 : 1), supervisorName: RUN_ACTORS.root.name, supervisorTier: RUN_ACTORS.root.tier,
-    // A text delivery's review runs on tier 2 and was not in the effort measurement: it keeps the unpinned params.
+    ctx, model: args.delivery === 'text' ? thinkingReviewModel() : modelForTier(1), supervisorName: RUN_ACTORS.root.name, supervisorTier: RUN_ACTORS.root.tier,
+    // A text delivery's review runs on the thinking review model and was not in the effort measurement: it keeps the unpinned params.
     ...(args.delivery === 'text' ? { params: VALIDATION_PARAMS } : {}),
     subject: 'RESULT', child: actor, task: acceptorTask,
     ...(textReference ? { independentTextReference: textReference } : {}),

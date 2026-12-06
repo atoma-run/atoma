@@ -1,7 +1,7 @@
 import { RUN_ACTORS } from '../contracts/runActors.js';
 import { REMEDIATION_INPUTS } from '../contracts/runLanding.js';
 import type { RunContext, Task } from '../core/types.js';
-import { modelForTier } from '../core/models.js';
+import { thinkingReviewModel } from './cost.js';
 import { taskContextLines } from './taskContext.js';
 
 const TEXT_REFERENCE_PROMPT = [
@@ -32,7 +32,7 @@ export async function textReviewReference(ctx: RunContext, task: Task, checklist
   for (const key of ['acceptanceChecklist', ...REMEDIATION_INPUTS,
     'previousStepResult', 'previousStepSummary', 'previousStepOutputs']) delete inputs[key];
   const response = await ctx.llm.complete({
-    model: modelForTier(2), systemPrompt: TEXT_REFERENCE_PROMPT,
+    model: thinkingReviewModel(), systemPrompt: TEXT_REFERENCE_PROMPT,
     userContent: [`Task: ${task.description}`, ...taskContextLines({ ...task, inputs }),
       `Additional acceptance criteria: ${JSON.stringify(checklist.map(item => item.behaviour))}`].join('\n'),
     params: { temperature: 0, maxTokens: 4096 }, signal: ctx.signal,

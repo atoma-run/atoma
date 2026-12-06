@@ -133,7 +133,7 @@ Neighbours:
   [src/skills](../skills/AGENTS.md), the tissue author `high`. The molecule's
   EXECUTE call is the one place it varies per task, and Decision sets it (below,
   owner decision 2026-10-06). Validators and prefilters never carry one: they
-  are deterministic and cheap — except the delegation reviews on tier 2 with
+  are deterministic and cheap — except the delegation reviews on tier 2, or tier 1 where a run pins the dearer model of one vendor there (`thinkingReviewModels`), with
   `ROOT_DELEGATION_REVIEW_PARAMS` (their own 8,000 cap, medium effort): the root
   review, because its refusal costs a top-tier replan, and the one re-review of a
   child plan whose first review, on the validation model, failed as the reviewer

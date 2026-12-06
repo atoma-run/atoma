@@ -26,7 +26,9 @@ import {
  * the same pins or the router constructs a client the atoms never request.
  * Which tier each validator rides is decided where it is called: see
  * src/atoms/AGENTS.md (planning and root acceptance). Most ride the L1
- * selector; the root delegation review and root text acceptance ride L2.
+ * selector; the root delegation review and root text acceptance ride L2, or
+ * L1 where a run pins the dearer model of one vendor there
+ * (`thinkingReviewModels`, src/atoms/cost.ts).
  */
 export function modelForTier(tier: TierNumber, env: NodeJS.ProcessEnv = process.env): string {
   return formatOrThrow(tier, env).raw;

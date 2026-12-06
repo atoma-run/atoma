@@ -16,7 +16,7 @@ import { mockOtherProofReview } from './helpers/delegationReview.js';
 import { MockLlmClient } from '../src/core/llm.js';
 import { modelForTier } from '../src/core/models.js';
 import { ValidationError } from '../src/core/errors.js';
-import { ROOT_DELEGATION_REVIEW_PARAMS } from '../src/atoms/cost.js';
+import { ROOT_DELEGATION_REVIEW_PARAMS, thinkingReviewModel, thinkingReviewModels } from '../src/atoms/cost.js';
 import { VALIDATION_PARAMS, VALIDATION_SYSTEM_PROMPT, llmVerdict } from '../src/atoms/verdict.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -380,6 +380,84 @@ describe('root delegation review robustness', () => {
     const child = ctx.llm.calls.at(-1);
     expect(child?.model).toBe(modelForTier(1));
     expect(child?.params).toEqual(VALIDATION_PARAMS);
+  });
+
+  // Run 022520f5 (2026-12-06): cells pinned to Haiku under molecules on Sonnet put the root review on Haiku,
+  // which refused an Opus plan three times; the same recorded review approved it 3 of 3 on Sonnet.
+  describe('with the two lower tiers pinned the other way round', () => {
+    const withPins = async <T>(l1: string, l2: string, act: () => Promise<T> | T): Promise<T> => {
+      const saved = { l1: process.env['ATOMA_MODEL_L1'], l2: process.env['ATOMA_MODEL_L2'] };
+      const restore = (name: string, value: string | undefined) => {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      };
+      process.env['ATOMA_MODEL_L1'] = l1;
+      process.env['ATOMA_MODEL_L2'] = l2;
+      try { return await act(); } finally { restore('ATOMA_MODEL_L1', saved.l1); restore('ATOMA_MODEL_L2', saved.l2); }
+    };
+    const SONNET = 'own:anthropic:sonnet';
+    const HAIKU = 'own:anthropic:haiku';
+
+    it('swaps the two review models only for a dearer tier 1 of the same vendor, both priced', () => {
+      const of = (l1: string, l2: string) => thinkingReviewModels({ ATOMA_MODEL_L1: l1, ATOMA_MODEL_L2: l2 });
+      expect(of(SONNET, HAIKU)).toEqual({ review: SONNET, other: HAIKU });
+      expect(of(HAIKU, SONNET)).toEqual({ review: SONNET, other: HAIKU });
+      expect(thinkingReviewModel({ ATOMA_MODEL_L1: SONNET, ATOMA_MODEL_L2: HAIKU })).toBe(SONNET);
+      // Payer modes of one vendor compare; equal prices keep tier 2.
+      expect(of('own:anthropic:sonnet', 'sub:anthropic:haiku').review).toBe('own:anthropic:sonnet');
+      expect(of('own:anthropic:sonnet', 'sub:anthropic:sonnet').review).toBe('sub:anthropic:sonnet');
+      // Across vendors a list price orders nothing: Haiku is priced above other vendors' larger models.
+      for (const tier2 of ['api:zai:glm-4.5-air', 'api:zai:glm-5.3', 'api:xai:grok-4.3', 'api:mistral:mistral-large-latest', 'api:openai:gpt-5.6-terra']) {
+        expect(of('api:anthropic:claude-haiku-4-5', tier2), tier2).toEqual({ review: tier2, other: 'api:anthropic:claude-haiku-4-5' });
+      }
+      // An unpriced or local tier has no price to compare: tier 2 stays, whichever side it is on.
+      expect(of(SONNET, 'api:ollama:llama3').review).toBe('api:ollama:llama3');
+      expect(of('api:ollama:qwen3:8b', HAIKU).review).toBe(HAIKU);
+      expect(of('api:ollama:haiku-mini', 'api:ollama:glm4:9b').review).toBe('api:ollama:glm4:9b');
+      expect(of('sub:anthropic:haiku', 'sub:anthropic:not-a-listed-model').review).toBe('sub:anthropic:not-a-listed-model');
+    });
+
+    it('reviews the root plan on tier 1, and a reviewer fault on tier 2: never one model twice', async () => {
+      await withPins(SONNET, HAIKU, async () => {
+        const { tissue } = actors();
+        const ctx = makeCtx();
+        vi.spyOn(tissue, 'plan').mockResolvedValue(runnable());
+        vi.spyOn(tissue, 'execute').mockResolvedValue(result);
+        // An unfinished review, its failed reformat turn, then the re-review's approval.
+        ctx.llm.enqueue({ text: '{"approved": true', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 1 } });
+        ctx.llm.enqueueText(approval);
+        ctx.llm.enqueueText(approval);
+        await tissue.handle({ description: 'Implement signed addition' }, ctx);
+        const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
+        expect(reviews[0]).toMatchObject({ model: SONNET, params: ROOT_DELEGATION_REVIEW_PARAMS });
+        expect(reviews.at(-1)!.model).toBe(HAIKU);
+        expect(new Set(reviews.map(call => call.model))).toEqual(new Set([SONNET, HAIKU]));
+      });
+      // The usual order is unchanged: tier 2 first, the validation model on a fault.
+      await withPins(HAIKU, SONNET, async () => {
+        const { tissue } = actors();
+        const ctx = makeCtx();
+        vi.spyOn(tissue, 'plan').mockResolvedValue(runnable());
+        vi.spyOn(tissue, 'execute').mockResolvedValue(result);
+        ctx.llm.enqueueText(approval);
+        await tissue.handle({ description: 'Implement signed addition' }, ctx);
+        expect(ctx.llm.calls.find(call => call.role === 'validate-plan')?.model).toBe(SONNET);
+      });
+    });
+
+    it('re-reviews a child plan on the other model too', async () => {
+      await withPins(SONNET, HAIKU, async () => {
+        const { tissue, cell } = actors();
+        const ctx = makeCtx();
+        ctx.llm.enqueue({ text: '{"approved": true', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 1 } });
+        ctx.llm.enqueueText(approval);
+        ctx.llm.enqueueText(approval);
+        await tissue.validatePlan(cell, runnable(), { description: 'add', acceptanceTests: suite }, ctx);
+        const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
+        expect(reviews[0]!.model).toBe(SONNET);
+        expect(reviews.at(-1)).toMatchObject({ model: HAIKU, params: ROOT_DELEGATION_REVIEW_PARAMS });
+      });
+    });
   });
 
   it('constructs a tissue without a tier-2 pin', () => {

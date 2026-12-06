@@ -157,7 +157,7 @@ export const MAX_REPORT_CORRECTIONS = 2;
 /**
  * Plan reviews that failed AS THE REVIEWER (`delegationRefusal: 'reviewer'`)
  * one supervise cycle tolerates before the parent takes over. Each one is
- * already two failed reviews of one plan (the validation model, then tier 2),
+ * already two failed reviews of one plan (the two review models, in turn),
  * so two are four failed reviews over two plans; a third would buy another
  * replan and tier-2 review with no new evidence. They spend no plan
  * iteration: under the default budget of three, three faults used to escalate,
@@ -372,7 +372,7 @@ export async function superviseLoop<C extends Atom>(
 
         if (!v1.approved && v1.delegationRefusal === 'reviewer') {
           // The REVIEWER failed (unfinished, unparseable or unclassified,
-          // twice: the tissue already re-reviewed once on tier 2). It is no
+          // twice: the tissue already re-reviewed once on its other review model). It is no
           // judgement of the plan: nothing is coached, no repeat streak counts
           // it, no plan iteration is spent, and it is traced apart from
           // `verdict-plan`, which the branch diagnostic and the fallback read

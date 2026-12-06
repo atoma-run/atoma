@@ -520,7 +520,7 @@ third of the time more often (0.74 against 0.67), unanimity refuses a sound
 plan five times running in 17% of runs, and samples of one prompt share its
 misreading.
 
-**The root review runs on tier 2** (`modelForTier(2)`), with its own parameters,
+**The root review runs on tier 2** (`modelForTier(2)`; since 2026-12-06 `thinkingReviewModels`, which reads tier 1 first where a run pins the dearer model of one vendor there), with its own parameters,
 `ROOT_DELEGATION_REVIEW_PARAMS`: its own 8,000-token cap (`PLAN_REVIEW_MAX_TOKENS`,
 a cap that includes adaptive thinking) and `effort: 'medium'`. It and the child re-review below are the only validators with
 an effort pin. The ground is the cost rule's own: three refusals end the run with

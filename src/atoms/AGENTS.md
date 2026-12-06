@@ -25,11 +25,11 @@ Neighbours:
   counter starved multi-subtask phases, a spent rung does not; without a root
   judge the tissue retries. `isOwnFallback` is the one provenance predicate.
 - `superviseLoop` is the only child plan → validate → execute → validate loop.
-  Root L3 plans also get mandatory tool-free contract review on `modelForTier(2)`
+  Root L3 plans also get mandatory tool-free contract review on `thinkingReviewModels().review` (tier 2; tier 1 only when the run pins the dearer model of the SAME vendor there, both priced: Haiku cells under Sonnet molecules refused an Opus plan three times, [run 022520f5](../../records/incidents/root-review-model-2026-12-06.md))
   (own cap and effort, src/core; a refusal costs a top-tier replan); a reviewer
   fault (unfinished, unparseable, unclassified, or asking the PLAN for its own `delegationReview`, `misreadDelegationReview`: run f41efe87 refused five root plans so and executed nothing) re-reviews the same plan on the
-  validation model. Any verdict reply that did not parse first gets ONE tool-free reformat turn (`verdict-repair` role, `reformatVerdict`); a RESULT verdict still unparseable is a `result-review-fault`, judged again up to `MAX_PLAN_REVIEW_FAULTS`, then a blameless escalation: thrown, one stray `,"` ended run 9a2f8487 whole (2026-10-24). L2 plans under a parent suite get the same check there; their
-  reviewer fault re-reviews once on tier 2; a second one returns a `reviewer`
+  validation model, or the other tier where that is the review's own. Any verdict reply that did not parse first gets ONE tool-free reformat turn (`verdict-repair` role, `reformatVerdict`); a RESULT verdict still unparseable is a `result-review-fault`, judged again up to `MAX_PLAN_REVIEW_FAULTS`, then a blameless escalation: thrown, one stray `,"` ended run 9a2f8487 whole (2026-10-24). L2 plans under a parent suite get the same check there; their
+  reviewer fault re-reviews once on the other review model; a second one returns a `reviewer`
   refusal that `superviseLoop` neither coaches, counts nor charges to the plan
   budget: it asks again, and after `MAX_PLAN_REVIEW_FAULTS` (2) the parent takes
   over. Such an escalation, or a plan budget spent on unparseable replies with
@@ -74,7 +74,7 @@ Neighbours:
   forces review. Explicit proof floors require an executed DOM interaction
   bound to the named, still-unchanged file in the accepted attempt. A run
   without a floor always receives semantic review; a recorded root text plan uses
-  `modelForTier(2)`, others `modelForTier(1)`. Text always receives review. A complete pass whose root plan declared no delivery (the prefilter's) is `observedDelivery`: text when no attested write, edit or shell call, never a blind file review; the depth runner records it in the declared manifest (code review 2026-10-09, 1.2). The contract has no
+  `thinkingReviewModel()`, others `modelForTier(1)`. Text always receives review. A complete pass whose root plan declared no delivery (the prefilter's) is `observedDelivery`: text when no attested write, edit or shell call, never a blind file review; the depth runner records it in the declared manifest (code review 2026-10-09, 1.2). The contract has no
   universal `index.html` floor: APIs and CLIs are first-class deliverables.
   File deliveries with covered floors and no findings retain mechanical acceptance.
   Text review derives a bounded L2 reference blinded to the current answer, plan and remediation (`textReview.ts`). An accurate report that required work could not be performed supplies none of it (run 9e134e49 delivered such a report); an observed failure is a result.
