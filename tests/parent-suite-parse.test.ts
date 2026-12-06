@@ -94,6 +94,72 @@ describe('a suite source that does not parse', () => {
     expect(parentSuiteParseRefusal('on subtask 1', source)).toContain('A backslash stands outside any string: the source was escaped twice in the JSON.');
   });
 
+  // Run 022520f5 (2026-12-06): a root plan carried this line in two suites; the refusal named only where the
+  // line stopped parsing.
+  describe('a regular expression cut short by a slash escaped twice', () => {
+    const line = String.raw`  const labels = [...html.matchAll(/<text[^>]*class="chart-year-label"[^>]*>([^<]*)<\\/text>/g)].map((m) => (m[1] ?? '').trim());`;
+    const suite = (...body: string[]) => ["import { test, expect } from 'vitest';", "test('labels', () => {",
+      "  const html = '<text class=\"chart-year-label\">2021</text>';", ...body, '});', ''].join('\n');
+    const HINT = 'holds a regular expression that ends right after two backslashes';
+
+    it('is pointed out on its line, with the escaping that was meant', () => {
+      const source = suite(line, "  expect(labels).toEqual(['2021']);");
+      expect(runnerRefusal(source)).toMatch(/^Parse failed/);
+      expect(parentSuiteParseDiagnostics(source)[0]).toMatchObject({ line: 4, column: 93, afterCutRegex: true, atBackslash: false });
+      const text = parentSuiteParseRefusal('on subtask 0', source)!;
+      expect(text).toContain('line 4, column 93: Unterminated regular expression literal.');
+      expect(text).toContain(`On line 4 the suite, as decoded from the JSON, ${HINT}: they are one escaped backslash, so the / after them closes the expression`);
+      expect(text).toContain(String.raw`write \\/ in the JSON string (the suite then holds \/), never \\\\/.`);
+      expect(text).toContain('A pattern given to new RegExp as a string needs no escaped slash.');
+      expect(text.endsWith(' Revise the suite.')).toBe(true);
+      expect(text).not.toContain('A backslash stands outside any string');
+    });
+
+    it('is pointed out whatever the parser calls the error that follows it', () => {
+      for (const [body, message] of [
+        [String.raw`  expect(html.replace(/<\\/b>/g, '')).toMatch(/x/);`, 'Expression expected'],
+        [String.raw`  const out = html.replace(/<\\/text>/g, '</text>');`, 'Unterminated string literal'],
+      ] as const) {
+        const text = parentSuiteParseRefusal('on subtask 0', suite(body))!;
+        expect(text, body).toContain(message);
+        expect(text, body).toContain(`On line 4 the suite, as decoded from the JSON, ${HINT}`);
+      }
+    });
+
+    it('is read from a regular expression literal, never from a string, a comment or a correct escape', () => {
+      const unterminated = String.raw`const bad = x > /abc;`;
+      for (const body of [
+        // The same characters inside a string, then a genuine error on the line.
+        String.raw`  const body = '{"u":"a\\/b"}'; ${unterminated}`,
+        String.raw`  const re = new RegExp('<\\/text>'); ${unterminated}`,
+        String.raw`  /* <\\/text> */ ${unterminated}`,
+        // A slash escaped once, as intended, then a genuine error.
+        String.raw`  const ok = /<\/text>/.test(html); ${unterminated}`,
+        // An unterminated expression with nothing before it.
+        String.raw`  const b = /abc;`,
+      ]) {
+        const text = parentSuiteParseRefusal('on subtask 0', suite(body))!;
+        expect(text, body).toContain('does not parse');
+        expect(text, body).not.toContain(HINT);
+      }
+      // What parses is never read: the line escaped once, and a pattern that means a backslash before its closing slash.
+      for (const valid of [suite(line.replace(String.raw`<\\/text>`, String.raw`<\/text>`), "  expect(labels).toEqual(['2021']);"),
+        String.raw`export const endsInBackslash = /a\\/.test('a');`]) {
+        expect(runnerRefusal(valid)).toBeUndefined();
+        expect(parentSuiteParseRefusal('on subtask 0', valid)).toBeUndefined();
+      }
+    });
+
+    it('speaks conditionally where the backslash may be meant, and names at most three lines', () => {
+      // A deliberate pattern beside another error: the sentence says "if a literal / was meant".
+      const deliberate = parentSuiteParseRefusal('on subtask 0', suite(String.raw`  const parts = html.split(/\\/); const bad = x > /abc;`))!;
+      expect(deliberate).toContain(HINT);
+      expect(deliberate).toContain('If a literal / was meant there');
+      const many = parentSuiteParseRefusal('on subtask 0', suite(...Array.from({ length: 5 }, (_, index) => line.replace('labels', `labels${index}`))))!;
+      expect(many).toContain(`On lines 4, 5, 6 and 2 more the suite, as decoded from the JSON, ${HINT}`);
+    });
+  });
+
   it('admits a valid suite, escape sequences in its strings and regexes included, as the runner does', () => {
     const escapes = String.raw`import { test, expect } from 'vitest'; test('a', () => { expect('a\nb').toMatch(/a\sb|\n/); });`;
     for (const source of [INTENDED, escapes]) {

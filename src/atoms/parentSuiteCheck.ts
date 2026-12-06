@@ -147,6 +147,8 @@ export interface SuiteParseDiagnostic {
   readonly message: string;
   /** The error sits on a backslash outside any string, regex or template: a second escaping layer's mark. */
   readonly atBackslash: boolean;
+  /** Earlier on the error's line, a regular expression literal ends right after an escaped backslash (`regexCutShort`). */
+  readonly afterCutRegex: boolean;
 }
 
 /**
@@ -174,11 +176,18 @@ const isAsync = (node: ts.Node): boolean =>
  * any function. Top-level `await` is a module's own. A computed name or a
  * decorator belongs to the enclosing function, as the language evaluates it.
  */
-function suiteModuleScan(file: ts.SourceFile): { literals: Array<{ start: number; end: number; template: boolean }>; misplaced: Array<{ start: number; message: string }> } {
+function suiteModuleScan(file: ts.SourceFile): {
+  literals: Array<{ start: number; end: number; template: boolean }>;
+  misplaced: Array<{ start: number; message: string }>;
+  /** Where each regular expression literal whose pattern ends in an escaped backslash ends. */
+  cutRegexEnds: number[];
+} {
   const literals: Array<{ start: number; end: number; template: boolean }> = [];
   const misplaced: Array<{ start: number; message: string }> = [];
+  const cutRegexEnds: number[] = [];
   const visit = (node: ts.Node, context: 'module' | 'async' | 'sync'): void => {
     if (LITERAL_KINDS.has(node.kind)) literals.push({ start: node.getStart(file), end: node.end, template: TEMPLATE_KINDS.has(node.kind) });
+    if (node.kind === ts.SyntaxKind.RegularExpressionLiteral && ENDS_IN_ESCAPED_BACKSLASH.test(node.getText(file))) cutRegexEnds.push(node.end);
     if (ts.isAwaitExpression(node) && context === 'sync') {
       misplaced.push({ start: node.getStart(file), message: "'await' expressions are only allowed within async functions and at the top levels of modules" });
     }
@@ -194,8 +203,11 @@ function suiteModuleScan(file: ts.SourceFile): { literals: Array<{ start: number
         : child === (node as { name?: ts.Node }).name || ts.isDecorator(child) ? context : inner));
   };
   visit(file, 'module');
-  return { literals, misplaced };
+  return { literals, misplaced, cutRegexEnds };
 }
+
+/** A regular expression literal's text whose pattern ends in a whole number of escaped backslashes, then the closing slash and flags. */
+const ENDS_IN_ESCAPED_BACKSLASH = /(?<!\\)(?:\\\\)+\/[a-z]*$/;
 
 /**
  * The syntax errors of a suite source, as the runner's parser reads the file
@@ -218,14 +230,16 @@ export function parentSuiteParseDiagnostics(source: string): SuiteParseDiagnosti
 function suiteParseErrors(file: ts.SourceFile): SuiteParseDiagnostic[] {
   const source = file.text;
   const parsed = (file as unknown as { parseDiagnostics?: readonly ts.DiagnosticWithLocation[] }).parseDiagnostics ?? [];
-  const { literals, misplaced } = suiteModuleScan(file);
+  const { literals, misplaced, cutRegexEnds } = suiteModuleScan(file);
+  const lineOf = (position: number): number => file.getLineAndCharacterOfPosition(position).line;
   const within = (start: number, template?: boolean): boolean =>
     literals.some(each => each.start <= start && start < each.end && (template === undefined || each.template === template));
   const errors = parsed.filter(each => !RUNNER_ACCEPTS.has(each.code) || (TEMPLATE_ESCAPES.has(each.code) && within(each.start, true)))
     .map(each => ({ start: each.start, message: ts.flattenDiagnosticMessageText(each.messageText, ' ') }));
   return (errors.length > 0 ? errors : misplaced).map(({ start, message }) => {
     const { line, character } = file.getLineAndCharacterOfPosition(start);
-    return { line: line + 1, column: character + 1, message: message.slice(0, 160), atBackslash: source[start] === '\\' && !within(start) };
+    return { line: line + 1, column: character + 1, message: message.slice(0, 160), atBackslash: source[start] === '\\' && !within(start),
+      afterCutRegex: cutRegexEnds.some(end => end <= start && lineOf(end) === line) };
   });
 }
 
@@ -253,7 +267,35 @@ export function parentSuiteParseRefusal(label: string, source: string): string |
     : ' A backslash stands outside any string: the source was escaped twice in the JSON.') +
     ' Escape once: a line break is \\n in the JSON string, never \\\\n, and a backslash the TypeScript keeps is \\\\, never \\\\\\\\.';
   return `Acceptance suite ${label} does not parse as the TypeScript module the runner loads, so no test in it can run: ` +
-    `${shown}${more}.${twice} Revise the suite.`;
+    `${shown}${more}.${twice}${regexCutShort(diagnostics)} Revise the suite.`;
+}
+
+/**
+ * A regular expression that ends where its author escaped a slash (run
+ * 022520f5, 2026-12-06): the plan carried `<\\\\/text>` in its JSON, so the
+ * suite held `<\\/text>`: an escaped backslash, then the `/` that closes the
+ * expression, and the rest of the line no longer parses. The parser names
+ * what follows, a few characters past the cause, and the double-escape advice
+ * above looks for a backslash standing outside any expression, which this is
+ * not.
+ *
+ * Read from the syntax tree, never from the line's text: a regular expression
+ * LITERAL whose pattern ends in an escaped backslash, with a parse error after
+ * it on its line. A `\\/` inside a string or a comment is no such literal.
+ * The sentence is added to a refusal that stands on the parse error, and is
+ * conditional: a pattern may mean that backslash, and then the error beside
+ * it is another one. It is not a detector of every doubly escaped slash: one
+ * whose remainder still parses (`p.replace(/\\//g, '-')`) is not refused at
+ * all, and one whose error falls on a later line is not pointed out.
+ */
+function regexCutShort(diagnostics: readonly SuiteParseDiagnostic[]): string {
+  const lines = [...new Set(diagnostics.filter(each => each.afterCutRegex).map(each => each.line))];
+  if (lines.length === 0) return '';
+  const named = `${lines.slice(0, 3).join(', ')}${lines.length > 3 ? ` and ${lines.length - 3} more` : ''}`;
+  return ` On line${lines.length > 1 ? 's' : ''} ${named} the suite, as decoded from the JSON, holds a regular expression that ends right after ` +
+    'two backslashes: they are one escaped backslash, so the / after them closes the expression and what follows no longer parses. ' +
+    'If a literal / was meant there, its backslash was escaped twice: write \\\\/ in the JSON string (the suite then holds \\/), never \\\\\\\\/. ' +
+    'A pattern given to new RegExp as a string needs no escaped slash.';
 }
 
 /**

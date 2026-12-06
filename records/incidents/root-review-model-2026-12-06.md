@@ -84,17 +84,49 @@ What it costs where it applies: the review moves to the molecules' payer and
 price (a member's own login instead of the host's, where the modes differ),
 and the documented $0.12 bound per root review becomes that model's.
 
+## The two parse refusals
+
+Plan 4 carried, in two of its suites, a regular expression ending in
+`<\\/text>`: the backslash escaped twice in the JSON, so the suite held two
+backslashes and the `/` after them closed the expression. The host named each
+line and "Unterminated regular expression literal", which is where the rest
+of the line stops parsing, a few characters past the cause. Its double-escape
+advice looks for a backslash standing outside any string or expression and
+did not fire.
+
+The planner found the cause all the same: in plan 5 it rewrote the first of
+those suites with `new RegExp('...')` throughout. Plan 5 failed for another
+reason. It was a delta reply on plan 4 (`planDeltas`, behind
+`ATOMA_REVIEW_REPAIR`), which admits at most two deltas carrying a suite. The
+refusals in front of the planner asked for three suites to change: the two
+that did not parse (subtasks 0 and 2), and subtask 1's, which the Haiku
+review had refused three times. It replaced the suites of subtasks 0 and 1
+and kept subtask 2's byte for byte, so the host refused the same suite for
+the same line. The previous plan it was shown stopped at 6,000 characters,
+before subtask 2.
+
+**Change.** When a regular expression literal whose pattern ends in an escaped
+backslash is followed by a parse error on its line, the refusal says so: the
+expression ends there, a literal slash is `\\/` in the JSON string and never
+`\\\\/`, and a pattern given to `new RegExp` as a string needs none. It is
+read from the syntax tree, so the same characters in a string or a comment
+say nothing, and it speaks conditionally, since a pattern may mean that
+backslash. The refusal itself is unchanged: it stands on the parse error. An
+adversarial review refused a first version that matched the line's text.
+
+This sentence would not have saved the run: the planner had the cause. What
+ended it is in the list below.
+
 ## Not changed
 
+- **A delta reply that keeps a suite the host just refused for parsing.** It
+  can only be refused again, and here it spent the last attempt. The delta
+  form admits two suites; three were asked for, one of them by refusals that
+  were wrong. With the review on Sonnet those refusals are not made; the
+  limit and the truncated view of the previous plan are as they were.
 - **The ladder itself.** Five root attempts, then the run fails with nothing
   kept, the discovery included. The cell ladder has a bound that executes a
   mechanically clean plan after two merits refusals; the root has none.
-- **What the parse refusal says.** Plans 4 and 5 carried a regular expression
-  ending in `<\\/text>`: the backslash escaped twice in the JSON, so the
-  suite held `\\/` and the expression ended early. The host named the line
-  and "Unterminated regular expression literal". Its double-escape diagnosis
-  looks for a backslash standing outside any string or expression and did not
-  fire; the planner repaired one of the two suites named and left the other.
 - **Coverage refusals.** "No negative or boundary case" is a blocking defect
   of the review contract, and reviewers of every tier refuse for it
   ([replan loop, 2026-10-23](../designs/replan-loop-2026-10-23.md)).
