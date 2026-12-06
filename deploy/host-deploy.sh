@@ -601,6 +601,37 @@ if ! node "$(dirname "${BASH_SOURCE[0]}")/atoma-prune-releases.mjs" \
   echo "WARNING: release retention failed; application remains deployed. Inspect disk usage." >&2
 fi
 
+# ── Worker images follow release retention ──────────────────────────────────
+# A revision whose release directory is gone can no longer be started, so no
+# executor can name its image again. Until 2026-12-06 nothing removed them: 41
+# images and 40 rollback tags accumulated in four weeks and the image store's
+# volume reached 96%. The release directory is the one retention decision;
+# images only follow it, so a release kept for a draining executor keeps its
+# image too. `latest` and any tag that is not a full revision are never
+# touched, and removal is never forced: an image a container still uses stays.
+prune_worker_images() {
+  local tags tag revision failed=0
+  tags="$(docker image ls --format '{{.Tag}}' atoma-worker)" || return 1
+  while IFS= read -r tag; do
+    revision="${tag#rollback-}"
+    if [[ ! "${revision}" =~ ^[0-9a-f]{40}$ || -d "${RELEASES}/${revision}" ]]; then
+      continue
+    fi
+    echo "image retention: removing atoma-worker:${tag}"
+    docker image rm "atoma-worker:${tag}" >/dev/null || failed=1
+  done <<<"${tags}"
+  return "${failed}"
+}
+if ! prune_worker_images; then
+  echo "WARNING: worker image retention failed; application remains deployed. Inspect disk usage." >&2
+fi
+# The build cache keeps what a build read or wrote in the last three days.
+# This deployment's own layers were just used, so the next build stays warm;
+# only layers no recent build reached are dropped.
+if ! docker builder prune --force --filter until=72h >/dev/null; then
+  echo "WARNING: build cache retention failed; application remains deployed. Inspect disk usage." >&2
+fi
+
 # ── The mender follows the deployed revision ────────────────────────────────
 # Until 2026-09-07 nothing moved the mender's clone: it stayed on whatever
 # revision install-mender.sh last pinned, while mender.env could already

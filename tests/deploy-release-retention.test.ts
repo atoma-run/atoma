@@ -101,3 +101,80 @@ describe('deployment release retention across a real helper process', () => {
     expect(result.stdout).toBe('success');
   });
 });
+
+// The activator's own shell runs here, against a stubbed `docker` and a real
+// release directory: the block is sliced out of deploy/host-deploy.sh, so a
+// change to the production text is the change under test.
+describe('worker image retention in the activator', () => {
+  const script = readFileSync('deploy/host-deploy.sh', 'utf8');
+  const start = script.indexOf('# ── Worker images follow release retention');
+  const end = script.indexOf('# ── The mender follows the deployed revision');
+  const block = script.slice(start, end);
+  const revision = (index: number) => index.toString(16).padStart(40, '0');
+
+  function activate(tags: string[], kept: number[], faults: { list?: boolean; busy?: string; cache?: boolean } = {}) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'atoma-image-retention-')));
+    cleanup.push(root);
+    for (const index of kept) mkdirSync(join(root, 'releases', revision(index)), { recursive: true });
+    writeFileSync(join(root, 'tags'), tags.map((tag) => `${tag}\n`).join(''));
+    const stub = `docker() {
+      case "$1 $2" in
+        "image ls") [[ -z "\${FAIL_LIST}" ]] || return 1; cat "\${ROOT}/tags" ;;
+        "image rm") printf '%s\\n' "$3" >> "\${ROOT}/removed"; [[ "$3" != "\${BUSY}" ]] ;;
+        "builder prune") printf '%s\\n' "$*" >> "\${ROOT}/cache"; [[ -z "\${FAIL_CACHE}" ]] ;;
+        *) printf 'unexpected docker %s\\n' "$*" >&2; return 2 ;;
+      esac
+    }`;
+    const result = spawnSync('bash', ['-c', `set -Eeuo pipefail\n${stub}\n${block}\nprintf deployed`], {
+      encoding: 'utf8',
+      env: {
+        ...process.env, ROOT: root, RELEASES: join(root, 'releases'),
+        FAIL_LIST: faults.list ? '1' : '', BUSY: faults.busy ?? '', FAIL_CACHE: faults.cache ? '1' : '',
+      },
+    });
+    const lines = (name: string) => existsSync(join(root, name))
+      ? readFileSync(join(root, name), 'utf8').trim().split('\n') : [];
+    return { result, removed: lines('removed'), cache: lines('cache') };
+  }
+
+  it('runs after release retention, so images follow the directories that survived it', () => {
+    expect(start).toBeGreaterThan(script.indexOf('atoma-prune-releases.mjs" \\'));
+    expect(end).toBeGreaterThan(start);
+    expect(block).not.toMatch(/image rm[^\n]*(-f|--force)/);
+  });
+
+  it('removes revision and rollback tags whose release is gone and nothing else', () => {
+    const tags = ['latest', revision(1), `rollback-${revision(1)}`, revision(2), `rollback-${revision(2)}`,
+      revision(3), 'recovery-20261111', '<none>', `rollback-${revision(4)}`, revision(5).slice(0, 12)];
+    const { result, removed, cache } = activate(tags, [1, 3]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.endsWith('deployed')).toBe(true);
+    expect(removed).toEqual([`atoma-worker:${revision(2)}`, `atoma-worker:rollback-${revision(2)}`,
+      `atoma-worker:rollback-${revision(4)}`]);
+    expect(cache).toEqual(['builder prune --force --filter until=72h']);
+    expect(result.stderr).not.toContain('WARNING');
+  });
+
+  it('keeps going past an image still in use and reports it without failing the deployment', () => {
+    const busy = `atoma-worker:${revision(2)}`;
+    const { result, removed } = activate([revision(2), revision(6), 'latest'], [], { busy });
+    expect(result.status, result.stderr).toBe(0);
+    expect(removed).toEqual([busy, `atoma-worker:${revision(6)}`]);
+    expect(result.stderr).toContain('WARNING: worker image retention failed');
+    expect(result.stdout.endsWith('deployed')).toBe(true);
+  });
+
+  it('removes nothing when the image inventory cannot be read', () => {
+    const { result, removed } = activate([revision(2)], [], { list: true });
+    expect(result.status, result.stderr).toBe(0);
+    expect(removed).toEqual([]);
+    expect(result.stderr).toContain('WARNING: worker image retention failed');
+  });
+
+  it('reports a build cache failure without failing the deployment', () => {
+    const { result } = activate(['latest'], [], { cache: true });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain('WARNING: build cache retention failed');
+    expect(result.stdout.endsWith('deployed')).toBe(true);
+  });
+});

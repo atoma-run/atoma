@@ -475,9 +475,18 @@ Release retention runs after activation, under the deployment lock. It keeps
 five recent releases, current/previous releases, and every release referenced
 by a process, top-level symlink or nested mount. An executor's cwd and command
 line protect its release for its entire lifetime. Only obsolete directories
-with matching revision receipts are removed; stores and Docker images are
-outside this cleanup. An unreadable inventory refuses cleanup with a warning,
-without rolling back a healthy application.
+with matching revision receipts are removed; stores are outside this cleanup.
+An unreadable inventory refuses cleanup with a warning, without rolling back a
+healthy application.
+
+Worker images follow that decision. Once release retention has run, the
+activator removes every `atoma-worker:<revision>` and
+`atoma-worker:rollback-<revision>` tag whose release directory no longer
+exists, then drops build cache that no build has used for three days. A release
+kept for a draining executor therefore keeps its image. `atoma-worker:latest`,
+tags that are not a full revision, and the mender, hosting and preview images
+are never touched, and removal is never forced. A failure is reported as a
+warning and leaves the application deployed.
 
 Follow [the production supervisor guide](supervisor-codex-production.md) for
 installation, GitHub configuration cleanup, and end-to-end verification.
@@ -519,4 +528,5 @@ deployments without deleting credentials.
   contract, so publishing and rotating that digest remains a separate release
   operation.
 - Releases are retained under `/home/atoma/releases`; automatic retention
-  protects every generation still referenced by a live process.
+  protects every generation still referenced by a live process, and worker
+  images are kept for exactly the releases that remain.
