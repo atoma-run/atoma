@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "revision": "78d533c4db35d33f4c001c7972eb143b9987d88f",
+  "architecture": "amd64",
+  "images": {
+    "worker": {
+      "reference": "ghcr.io/atoma-run/atoma/compute-worker@sha256:8364f2b7bce2704f81240c08e0aa68f288aacc274ca1b2180626076b92f6af08",
+      "contentDigest": "sha256:32691c0164bbac2487f6a331fc8618094e50b867efaee0a57e26cd0016f4ba73"
+    },
+    "workspace": {
+      "reference": "ghcr.io/atoma-run/atoma/compute-workspace@sha256:39d912177039c2e18487fbd2bd56c8c33fe586d8ffa9e5c3d8f8fb58b024cfcc",
+      "contentDigest": "sha256:9cd61a7a37ff9aba54c7c6a148470984615685c547c4299d9f530b06935d6d44"
+    },
+    "preview": {
+      "reference": "ghcr.io/atoma-run/atoma/compute-preview@sha256:dbaadc84085f258fa90a4747b568c776ad007dda60d8937a6ba749a69c417b3c",
+      "contentDigest": "sha256:9d30c28726b07ee468a10b771ead0b758625327e6b8d9b1057f28f6a1a2d7689"
+    },
+    "retrieval": {
+      "reference": "ghcr.io/atoma-run/atoma/compute-retrieval@sha256:16fb974ae5eeea2576610fa08921b78f7e8478173c33ba4825f9145706d560e8",
+      "contentDigest": "sha256:7ff95330ba27ea98df7bca5e988621c9d18db95bd144ad26c3db0a31d45675ca"
+    }
+  },
+  "haystackConfig": {
+    "python": "/opt/haystack/bin/python",
+    "runtimeSha256": "7ff41758e94c40089c122e7ce395237cd6c1ee8d3df0ebb2340a18a8e1a17b86",
+    "settings": {
+      "mode": "hybrid-rerank",
+      "embeddingRevision": "8481cae14ea3d37144274e82b407060d198aceaa31141955aa3794bcff0002be",
+      "rerankerRevision": "b4ef9bdd2c8d5e81541448743fe6392d378b7fc7b4f8d83db5ed9c34486b650d",
+      "queryPrefix": "query: ",
+      "documentPrefix": "passage: ",
+      "embeddingPath": "/models/embedding",
+      "rerankerPath": "/models/reranker"
+    }
+  }
+}
