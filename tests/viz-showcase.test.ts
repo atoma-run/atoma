@@ -1437,6 +1437,33 @@ describe('the showcase reads in English', () => {
     expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join('')).toContain('provider down');
   });
 
+  // Production, 2026-12-06: the server and an executor generation each ran a queue over one store; each took
+  // the other's records for failures, rested, and 37 runs were left without a record.
+  it('never pays for a run another process settled, and never rests over it', async () => {
+    const w = world();
+    const ids = ['One', 'Two', 'Three'].map((goal) => seedRun(w, w.admin, { goal, files: ['index.html'] }));
+    const asked: string[] = [];
+    let release: (() => void) | undefined;
+    const source = createShowcaseSource(w.store, () => 0, { store: w.store, writer: async (input) => {
+      asked.push(input.goal);
+      if (input.goal === 'One') await new Promise<void>((resolve) => { release = resolve; });
+      return { english: IS_ENGLISH, receipt: RECEIPT };
+    } });
+    source.entries();
+    await settle();
+    expect(asked).toEqual(['One']);
+    // While that call is out, another process records the same run and the next one.
+    const other = (projectRunId: string) => w.store.recordRunEnglish({ orgId: w.admin.orgId, projectRunId, english: IS_ENGLISH, receipt: RECEIPT });
+    expect(other(ids[0]!)).toBe(true);
+    expect(other(ids[1]!)).toBe(true);
+    release!();
+    await settle();
+    // Its own write was not taken: not a failure. "Two" is settled: not asked about. "Three" follows at once.
+    expect(asked).toEqual(['One', 'Three']);
+    expect(w.store.runEnglishOf(ids).size).toBe(3);
+    expect(source.entries()[0]!.episodes).toHaveLength(3);
+  });
+
   it('does not pay again for a record the store would not take', async () => {
     const w = world();
     seedRun(w, w.admin, { goal: FRENCH, files: ['index.html'] });
@@ -1446,6 +1473,7 @@ describe('the showcase reads in English', () => {
       runEnglishOf: () => new Map(), recordRunEnglish: () => false,
       getProject: (orgId, projectId) => w.store.getProject(orgId, projectId),
     } });
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     // Review 2026-12-06: a refused write invalidated the build, so every page read paid for the run again.
     for (let read = 0; read < 5; read += 1) {
       source.entries();

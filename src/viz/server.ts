@@ -1159,8 +1159,10 @@ const PROJECTS_RUNTIME: ProjectsRuntime | null = (() => {
  */
 const SHOWCASE: ShowcaseSource | null =
   AUTH_RUNTIME && PROJECTS_RUNTIME && showcaseEnabled()
+    // ONE writer per host: an executor generation runs this server too, over the same store, and reads
+    // the showcase for the project list; it prints renditions and writes none (two queues, 2026-12-06).
     ? createShowcaseSource(PROJECTS_RUNTIME.store, undefined,
-      { store: PROJECTS_RUNTIME.store, writer: hostRunEnglishWriter(process.env) })
+      { store: PROJECTS_RUNTIME.store, writer: EXECUTOR_MODE ? null : hostRunEnglishWriter(process.env) })
     : null;
 
 

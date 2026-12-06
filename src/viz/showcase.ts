@@ -345,12 +345,27 @@ export function createShowcaseSource(
       try {
         // Off the caller's stack: the trace read below never delays a page.
         await Promise.resolve();
+        // More than one process may read this store (the server and each executor
+        // generation; only the server is given a writer, `server.ts`): another may
+        // have settled this run since the build. Read again before paying, and
+        // after a write the store did not take. Production, 2026-12-06: two queues
+        // each took the other's records for failures and both came to rest.
+        const settledElsewhere = (): boolean => {
+          const known = english.store.runEnglishOf([id]).get(id);
+          return known === null || (known !== undefined && isSettled(known));
+        };
+        if (settledElsewhere()) {
+          built = null;
+          return;
+        }
         const written = await writer({ goal: run.goal, title: run.title ?? null, answer: readShowcaseAnswer(run) });
         if (!written) return failed(id);
         const record = written.english.language === RUN_ENGLISH_UNDETERMINED
           ? { ...written.english, attempts: attempts + 1 } : written.english;
-        if (!english.store.recordRunEnglish({ orgId: run.orgId, projectRunId: id, english: record, receipt: written.receipt })) {
-          // Another writer settled it, or the store kept a record this release cannot replace: asking again would pay again.
+        if (!english.store.recordRunEnglish({ orgId: run.orgId, projectRunId: id, english: record, receipt: written.receipt })
+          && !settledElsewhere()) {
+          // The store kept a record this release cannot replace: asking again would pay again.
+          process.stderr.write(`[atoma showcase] English rendition of ${id} was not recorded\n`);
           return failed(id);
         }
         failures.delete(id);
