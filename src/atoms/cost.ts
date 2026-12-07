@@ -300,8 +300,10 @@ export const PLAN_REVIEW_MAX_TOKENS = 8000;
  * Claude CLI alone (RESULT_VERDICT_PARAMS, PLAN_VERDICT_PARAMS; src/atoms/AGENTS.md,
  * src/core/AGENTS.md). A review that fails as
  * the reviewer is re-asked on the OTHER of the two models: the root's with
- * VALIDATION_PARAMS (`L3Atom.reviewedRootPlan`), a child's with these, so the
- * same plan is never read twice by one model. The cap is PLAN_REVIEW_MAX_TOKENS: it is
+ * VALIDATION_PARAMS (`L3Atom.reviewedRootPlan`), a child's with these. One
+ * exception, once per plan: a fault the host states as facts is re-read by
+ * the review model itself, with these, where it is the dearer model of one
+ * vendor (`L3Atom.toldRereadModel`). The cap is PLAN_REVIEW_MAX_TOKENS: it is
  * a cap, not a target, and it includes adaptive thinking, which
  * VALIDATION_PARAMS' 2048 would leave no room for. Effort is pinned as on
  * strategy calls.
@@ -347,15 +349,22 @@ export function fallbackPlanParams(params: GenerationParams): GenerationParams {
  * no price to compare, and in every such case tier 2 stays the first reader,
  * as before. Within a vendor an older generation may be the dearer one: it is
  * then a model of the dearer class, which is what this asks for.
+ *
+ * `ordered` says the host holds that ordering, whichever tier `review` is on:
+ * one vendor, both priced, `review` strictly the dearer. Dearer, not
+ * stronger: an older generation may be priced above its successor. It lets
+ * `review` re-read once a fault the host states to it (`L3Atom.toldRereadModel`).
  */
-export function thinkingReviewModels(env: NodeJS.ProcessEnv = process.env): { readonly review: string; readonly other: string } {
+export function thinkingReviewModels(env: NodeJS.ProcessEnv = process.env): { readonly review: string; readonly other: string; readonly ordered: boolean } {
   const tier2 = modelForTier(2, env);
   const tier1 = modelForTier(1, env);
   const vendor1 = tryParseModelSelector(tier1)?.vendor;
   const [price1, price2] = [pricesFor(tier1).output, pricesFor(tier2).output];
-  const swapped = vendor1 !== undefined && vendor1 !== 'ollama' && vendor1 === tryParseModelSelector(tier2)?.vendor
-    && price2 > 0 && price1 > price2;
-  return swapped ? { review: tier1, other: tier2 } : { review: tier2, other: tier1 };
+  const comparable = vendor1 !== undefined && vendor1 !== 'ollama' && vendor1 === tryParseModelSelector(tier2)?.vendor
+    && price1 > 0 && price2 > 0;
+  const swapped = comparable && price1 > price2;
+  // `ordered`: the host knows `review` is the dearer model of one vendor, both priced.
+  return swapped ? { review: tier1, other: tier2, ordered: true } : { review: tier2, other: tier1, ordered: comparable && price2 > price1 };
 }
 
 /** The first reader of a thinking review (`thinkingReviewModels`): the root delegation review's, and root text acceptance's. */

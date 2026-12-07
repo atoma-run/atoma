@@ -305,6 +305,49 @@ export function fanOutChallengeNote(finding: string | undefined): string {
 }
 
 /**
+ * A classification fault of the SAME plan's earlier review, for its re-read:
+ * host-computed facts (`classificationFault`), never a model's text. Until
+ * 2026-12-07 only an unreadable repair and a fan-out contradiction were
+ * named (`repairFaultsNote`, `fanOutChallengeNote`). Four production
+ * approvals on Sonnet classified every subtask but the plan's last (runs
+ * ff9c2845, 7ef6178d, 10efc325 twice), each re-read untold by Haiku, which
+ * refused all four plans, ff9c2845's on its last root attempt
+ * ([record](../../records/incidents/review-fault-second-reader-2026-12-07.md)).
+ * Every other reviewer fault (unfinished, unparseable, unclassified, a
+ * misread contract) is re-read untold, as before: the host holds no fact to
+ * state about it. Empty when there is none.
+ */
+export function reviewFaultNote(fault: string | undefined): string {
+  if (!fault) return '';
+  const shown = fault.length > 1200 ? `${fault.slice(0, 1200)} [truncated]` : fault;
+  return `AN EARLIER REVIEW OF THIS SAME PLAN APPROVED IT BUT COULD NOT BE USED; the plan has not been judged. The host found: ${shown}\n` +
+    'Review the same plan again in full, on its merits, and give your verdict in the form this review asks for.';
+}
+
+/** Whether a reviewer refusal is the classification fault, whose text the host wrote from the plan (`classificationFault`). */
+export function isClassificationFault(verdict: { delegationRefusal?: string; reasoning: string }): boolean {
+  return verdict.delegationRefusal === 'reviewer' && verdict.reasoning.startsWith(CLASSIFICATION_RULE);
+}
+
+const CLASSIFICATION_RULE = 'Delegation review must classify every subtask exactly once using its zero-based index.';
+
+/** The classification rule with what this review got wrong, as indices: facts the re-read can act on. */
+function classificationFault(plan: Plan, indices: readonly number[]): string {
+  const count = plan.subtasks.length;
+  const listed = (values: readonly number[]): string => [...new Set(values)].sort((a, b) => a - b).join(', ');
+  const missing = plan.subtasks.map((_, index) => index).filter(index => !indices.includes(index));
+  const repeated = indices.filter((index, at) => indices.indexOf(index) !== at);
+  const unknown = indices.filter(index => index >= count);
+  const found = [
+    missing.length ? `no entry for subtask ${listed(missing)}` : '',
+    repeated.length ? `more than one entry for subtask ${listed(repeated)}` : '',
+    unknown.length ? `an entry for subtask ${listed(unknown)}, which the plan does not have` : '',
+  ].filter(Boolean).join('; ');
+  return `${CLASSIFICATION_RULE} The plan has ${count} subtask${count === 1 ? '' : 's'} (${count === 1 ? 'index 0' : `indices 0 to ${count - 1}`}); ` +
+    `delegationReview.subtasks carried ${found}. Every subtask needs its own entry, the plan's last included: "integration" is its own field, not an entry of "subtasks", even when the last subtask's suite is the integration suite.`;
+}
+
+/**
  * The mechanical half of the review, at zero tokens: the host checks that every
  * classified requirement has executable bytes, that no suite uses an API the
  * runner's integrity guard refuses (`parentSuiteCheck.ts`), and that
@@ -315,7 +358,7 @@ export function enforceParsedDelegationReview(plan: Plan, review: DelegationRevi
   const indices = review.subtasks.map(s => s.index);
   if (indices.length !== plan.subtasks.length || new Set(indices).size !== indices.length ||
       indices.some(i => i >= plan.subtasks.length)) {
-    return delegationRefusal('Delegation review must classify every subtask exactly once using its zero-based index.', 'reviewer');
+    return delegationRefusal(classificationFault(plan, indices), 'reviewer');
   }
   // Every plan finding in ONE refusal, so the planner hears them in one round (2026-10-17); fan-out stays its own kind.
   const findings: string[] = [];

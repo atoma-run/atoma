@@ -1,6 +1,6 @@
 import { EvidenceReviewError } from '../core/errors.js';
 import type { GenerationParams, Plan, Result, RunContext, Task, Tier, Verdict } from '../core/types.js';
-import { citedUnsatisfiableSuites, delegationRefusal, delegationReviewRequest, enforceParsedDelegationReview, enforceRepairedDelegationReview, fanOutChallenge, fanOutChallengeNote, inheritedObligationsNote, misreadDelegationReview, parseDelegationReview, parseRepairingReview, previousRefusalsNote, repairFaultsNote, routingIndexNote } from './delegationReview.js';
+import { citedUnsatisfiableSuites, delegationRefusal, delegationReviewRequest, enforceParsedDelegationReview, enforceRepairedDelegationReview, fanOutChallenge, fanOutChallengeNote, inheritedObligationsNote, misreadDelegationReview, parseDelegationReview, parseRepairingReview, previousRefusalsNote, repairFaultsNote, reviewFaultNote, routingIndexNote } from './delegationReview.js';
 import type { Atom } from '../core/atom.js';
 import { parseVerdict } from './json.js';
 import { ValidationError } from '../core/errors.js';
@@ -1084,12 +1084,17 @@ export async function llmVerdict(args: {
     challengeFanOut?: boolean;
     /** The host's fan-out finding on this reviewer's approval of the SAME plan, which this re-review answers (`fanOutChallengeNote`). */
     fanOutChallenged?: string;
+    /**
+     * The classification fault of the earlier review of the SAME plan, for its
+     * re-read (`reviewFaultNote`, `isClassificationFault`). Not behind ATOMA_REVIEW_REPAIR.
+     */
+    reviewFault?: string;
   };
   /**
    * Defaults to RESULT_VERDICT_PARAMS for a RESULT and PLAN_VERDICT_PARAMS for a
    * PLAN. The root delegation review passes its own (src/core/AGENTS.md), and
    * the root review of a text delivery and the root's re-review after a
-   * reviewer fault pass VALIDATION_PARAMS.
+   * reviewer fault pass VALIDATION_PARAMS (its one told re-read on the review model keeps the review's, `L3Atom.toldRereadModel`).
    */
   params?: GenerationParams;
   ctx: RunContext;
@@ -1294,6 +1299,7 @@ export async function llmVerdict(args: {
     args.delegationContract ? previousRefusalsNote(args.delegationContract.previousRefusals ?? []) : '',
     args.delegationContract ? repairFaultsNote(args.delegationContract.repairFaults ?? []) : '',
     args.delegationContract ? fanOutChallengeNote(args.delegationContract.fanOutChallenged) : '',
+    args.delegationContract ? reviewFaultNote(args.delegationContract.reviewFault) : '',
     args.delegationContract ? routingIndexNote(args.delegationContract.plan) : '',
     // Host-computed facts about this plan's suites (`suiteRegexPrecheck`), never a verdict.
     args.delegationContract ? (args.delegationContract.hostFacts ?? []).join('\n') : '',

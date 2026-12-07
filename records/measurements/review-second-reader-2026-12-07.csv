@@ -1,0 +1,29 @@
+run,minute,reviewed,first_read_fault,arm,sample,served_model,served_effort,seconds,output_tokens,host_judgement,subtasks_classified
+10efc325,10.0,cell plan,classification,"haiku, as recorded",0,haiku,,12,712,approved,4 of 4
+10efc325,10.0,cell plan,classification,"haiku, fault named",0,haiku,,13,918,refused,
+10efc325,10.0,cell plan,classification,"sonnet, as recorded",0,sonnet,medium,49,4302,fault,3 of 4
+10efc325,10.0,cell plan,classification,"sonnet, fault named",0,sonnet,medium,69,6434,host refusal (plan),4 of 4
+10efc325,10.0,cell plan,classification,"sonnet, fault named",1,sonnet,medium,96,8668,host refusal (plan),4 of 4
+10efc325,6.5,cell plan,fan-out contradiction,"haiku, finding named",0,haiku,,7,299,refused,
+10efc325,6.5,cell plan,fan-out contradiction,"sonnet, finding named",0,sonnet,medium,66,6112,approved+repair,4 of 4
+10efc325,6.5,cell plan,fan-out contradiction,"sonnet, finding named",1,sonnet,medium,34,3264,approved+repair,4 of 4
+10efc325,8.4,cell plan,classification,"haiku, as recorded",0,haiku,,12,744,refused,
+10efc325,8.4,cell plan,classification,"haiku, fault named",0,haiku,,11,609,refused,
+10efc325,8.4,cell plan,classification,"sonnet, as recorded",0,sonnet,medium,56,5131,fault,3 of 4
+10efc325,8.4,cell plan,classification,"sonnet, fault named",0,sonnet,medium,76,6566,approved,4 of 4
+10efc325,8.4,cell plan,classification,"sonnet, fault named",1,sonnet,medium,89,8224,approved,4 of 4
+7ef6178d,18.2,cell plan,classification,"haiku, as recorded",0,haiku,,11,692,refused,
+7ef6178d,18.2,cell plan,classification,"haiku, fault named",0,haiku,,12,771,refused,
+7ef6178d,18.2,cell plan,classification,"sonnet, as recorded",0,sonnet,medium,96,8701,approved+repair,3 of 3
+7ef6178d,18.2,cell plan,classification,"sonnet, fault named",0,sonnet,medium,68,6202,approved+repair,3 of 3
+7ef6178d,18.2,cell plan,classification,"sonnet, fault named",1,sonnet,medium,79,7661,approved+repair,3 of 3
+ff9c2845,16.1,root plan,classification,"haiku, as recorded",0,haiku,,8,523,refused,
+ff9c2845,16.1,root plan,classification,"haiku, fault named",0,haiku,,8,478,refused,
+ff9c2845,16.1,root plan,classification,"sonnet, as recorded",0,sonnet,medium,47,4262,approved,3 of 3
+ff9c2845,16.1,root plan,classification,"sonnet, fault named",0,sonnet,medium,39,3450,approved,3 of 3
+ff9c2845,16.1,root plan,classification,"sonnet, fault named",1,sonnet,medium,43,3909,approved,3 of 3
+10efc325,6.5,cell plan,fan-out contradiction,"sonnet, finding named",2,sonnet,medium,48,4526,approved+repair,4 of 4
+10efc325,8.4,cell plan,classification,"sonnet, fault named in the shipped wording",2,sonnet,medium,51,4175,approved,4 of 4
+10efc325,10.0,cell plan,classification,"sonnet, fault named in the shipped wording",2,sonnet,medium,64,5900,approved,4 of 4
+ff9c2845,16.1,root plan,classification,"sonnet, fault named in the shipped wording",2,sonnet,medium,37,3301,approved,3 of 3
+7ef6178d,18.2,cell plan,classification,"sonnet, fault named in the shipped wording",2,sonnet,medium,87,8127,approved+repair,3 of 3

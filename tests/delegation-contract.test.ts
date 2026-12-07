@@ -3,7 +3,7 @@ import { AtomRegistry } from '../src/registry/atomRegistry.js';
 import { openDb } from '../src/registry/db.js';
 import { DISCOVERY_REPORT_CHARS, L3Atom, ROOT_PLAN_ATTEMPTS, discoveryInputs, routeCrossBucketVerification } from '../src/atoms/L3Atom.js';
 import { L2Atom } from '../src/atoms/L2Atom.js';
-import { DELEGATION_REVIEW_HEADER, DELEGATION_REVIEW_REQUEST, approvalDigest, delegationReviewRequest, delegationReviewTaskKey, enforceDelegationReview, inheritedObligationsNote, misreadDelegationReview, previousRefusalsNote, parseRepairingReview, refusalWithRequests, routingIndexNote } from '../src/atoms/delegationReview.js';
+import { DELEGATION_REVIEW_HEADER, DELEGATION_REVIEW_REQUEST, approvalDigest, delegationReviewRequest, delegationReviewTaskKey, enforceDelegationReview, enforceParsedDelegationReview, inheritedObligationsNote, isClassificationFault, misreadDelegationReview, previousRefusalsNote, parseRepairingReview, refusalWithRequests, reviewFaultNote, routingIndexNote } from '../src/atoms/delegationReview.js';
 import type { RootDelegationApproval, RootPhaseCheckpoint } from '../src/contracts/runCheckpoint.js';
 import { parseVerdict, planSchema, reviewerPlanDeltaSchema } from '../src/atoms/json.js';
 import { superviseLoop, type SupervisionHooks } from '../src/core/supervisor.js';
@@ -363,6 +363,7 @@ describe('root delegation review robustness', () => {
   }
 
   const approval = JSON.stringify(review(['vitest']));
+  const FAULT_NOTE = 'AN EARLIER REVIEW OF THIS SAME PLAN APPROVED IT BUT COULD NOT BE USED';
 
   it('reviews the root plan on tier 2 with its own parameters, and child plans on the validation model', async () => {
     const { tissue, cell } = actors();
@@ -400,38 +401,45 @@ describe('root delegation review robustness', () => {
 
     it('swaps the two review models only for a dearer tier 1 of the same vendor, both priced', () => {
       const of = (l1: string, l2: string) => thinkingReviewModels({ ATOMA_MODEL_L1: l1, ATOMA_MODEL_L2: l2 });
-      expect(of(SONNET, HAIKU)).toEqual({ review: SONNET, other: HAIKU });
-      expect(of(HAIKU, SONNET)).toEqual({ review: SONNET, other: HAIKU });
+      // Either way round the host knows the dearer one: `ordered`.
+      expect(of(SONNET, HAIKU)).toEqual({ review: SONNET, other: HAIKU, ordered: true });
+      expect(of(HAIKU, SONNET)).toEqual({ review: SONNET, other: HAIKU, ordered: true });
       expect(thinkingReviewModel({ ATOMA_MODEL_L1: SONNET, ATOMA_MODEL_L2: HAIKU })).toBe(SONNET);
       // Payer modes of one vendor compare; equal prices keep tier 2.
       expect(of('own:anthropic:sonnet', 'sub:anthropic:haiku').review).toBe('own:anthropic:sonnet');
-      expect(of('own:anthropic:sonnet', 'sub:anthropic:sonnet').review).toBe('sub:anthropic:sonnet');
+      expect(of('own:anthropic:sonnet', 'sub:anthropic:sonnet')).toEqual({ review: 'sub:anthropic:sonnet', other: 'own:anthropic:sonnet', ordered: false });
       // Across vendors a list price orders nothing: Haiku is priced above other vendors' larger models.
       for (const tier2 of ['api:zai:glm-4.5-air', 'api:zai:glm-5.3', 'api:xai:grok-4.3', 'api:mistral:mistral-large-latest', 'api:openai:gpt-5.6-terra']) {
-        expect(of('api:anthropic:claude-haiku-4-5', tier2), tier2).toEqual({ review: tier2, other: 'api:anthropic:claude-haiku-4-5' });
+        expect(of('api:anthropic:claude-haiku-4-5', tier2), tier2).toEqual({ review: tier2, other: 'api:anthropic:claude-haiku-4-5', ordered: false });
       }
       // An unpriced or local tier has no price to compare: tier 2 stays, whichever side it is on.
       expect(of(SONNET, 'api:ollama:llama3').review).toBe('api:ollama:llama3');
       expect(of('api:ollama:qwen3:8b', HAIKU).review).toBe(HAIKU);
       expect(of('api:ollama:haiku-mini', 'api:ollama:glm4:9b').review).toBe('api:ollama:glm4:9b');
       expect(of('sub:anthropic:haiku', 'sub:anthropic:not-a-listed-model').review).toBe('sub:anthropic:not-a-listed-model');
+      // No price, no order: neither side is known to be the stronger.
+      for (const [l1, l2] of [[SONNET, 'api:ollama:llama3'], ['api:ollama:qwen3:8b', HAIKU], ['sub:anthropic:haiku', 'sub:anthropic:not-a-listed-model']] as const) {
+        expect(of(l1, l2).ordered, `${l1} / ${l2}`).toBe(false);
+      }
     });
 
-    it('reviews the root plan on tier 1, and a reviewer fault on tier 2: never one model twice', async () => {
+    const cut = { text: '{"approved": true', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 1 } };
+    const three = () => makePlan({ aggregation: { mode: 'sequential' }, subtasks: [0, 1, 2].map(n => ({ description: `Phase ${n}`, outputs: [`add${n}.ts`], acceptanceTests: suite })) });
+    const twoOfThree = JSON.stringify(review(['vitest', 'vitest']));
+    const allThree = JSON.stringify(review(['vitest', 'vitest', 'vitest']));
+
+    it('reviews the root plan on tier 1, and a fault the host cannot state on tier 2, untold', async () => {
       await withPins(SONNET, HAIKU, async () => {
         const { tissue } = actors();
         const ctx = makeCtx();
         vi.spyOn(tissue, 'plan').mockResolvedValue(runnable());
         vi.spyOn(tissue, 'execute').mockResolvedValue(result);
-        // An unfinished review, its failed reformat turn, then the re-review's approval.
-        ctx.llm.enqueue({ text: '{"approved": true', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 1 } });
-        ctx.llm.enqueueText(approval);
+        ctx.llm.enqueue(cut);
         ctx.llm.enqueueText(approval);
         await tissue.handle({ description: 'Implement signed addition' }, ctx);
         const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
-        expect(reviews[0]).toMatchObject({ model: SONNET, params: ROOT_DELEGATION_REVIEW_PARAMS });
-        expect(reviews.at(-1)!.model).toBe(HAIKU);
-        expect(new Set(reviews.map(call => call.model))).toEqual(new Set([SONNET, HAIKU]));
+        expect(reviews.map(call => [call.model, call.params])).toEqual([[SONNET, ROOT_DELEGATION_REVIEW_PARAMS], [HAIKU, VALIDATION_PARAMS]]);
+        expect(reviews[1]!.userContent).not.toContain(FAULT_NOTE);
       });
       // The usual order is unchanged: tier 2 first, the validation model on a fault.
       await withPins(HAIKU, SONNET, async () => {
@@ -445,17 +453,111 @@ describe('root delegation review robustness', () => {
       });
     });
 
-    it('re-reviews a child plan on the other model too', async () => {
+    // Run ff9c2845 (2026-11-27): the fifth root plan's review, on Sonnet, classified two of its three
+    // subtasks; Haiku read it again untold, refused, and the run ended on that refusal.
+    it.each([[SONNET, HAIKU], [HAIKU, SONNET]])('re-reads a root classification fault on the dearer review model, told the indices, once (tiers %s / %s)', async (l1, l2) => {
+      for (const flag of ['1', undefined]) {
+        await withPins(l1, l2, async () => {
+          const saved = process.env['ATOMA_REVIEW_REPAIR'];
+          if (flag) process.env['ATOMA_REVIEW_REPAIR'] = flag; else delete process.env['ATOMA_REVIEW_REPAIR'];
+          try {
+            const { tissue } = actors();
+            const ctx = makeCtx();
+            vi.spyOn(tissue, 'plan').mockResolvedValue(three());
+            const execute = vi.spyOn(tissue, 'execute').mockResolvedValue(result);
+            // The same slip twice, then the other reader's approval.
+            ctx.llm.enqueueText(twoOfThree);
+            ctx.llm.enqueueText(twoOfThree);
+            ctx.llm.enqueueText(allThree);
+            await tissue.handle({ description: 'Implement signed addition' }, ctx);
+            const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
+            expect(reviews.map(call => [call.model, call.params])).toEqual([
+              [SONNET, ROOT_DELEGATION_REVIEW_PARAMS],
+              [SONNET, ROOT_DELEGATION_REVIEW_PARAMS],
+              [HAIKU, VALIDATION_PARAMS],
+            ]);
+            expect(reviews[0]!.userContent).not.toContain(FAULT_NOTE);
+            for (const again of reviews.slice(1)) {
+              expect(again.userContent).toContain(`${FAULT_NOTE}; the plan has not been judged. The host found: Delegation review must classify every subtask exactly once`);
+              expect(again.userContent).toContain('The plan has 3 subtasks (indices 0 to 2); delegationReview.subtasks carried no entry for subtask 2.');
+            }
+            expect(execute).toHaveBeenCalledOnce();
+          } finally {
+            if (saved === undefined) delete process.env['ATOMA_REVIEW_REPAIR']; else process.env['ATOMA_REVIEW_REPAIR'] = saved;
+          }
+        });
+      }
+    });
+
+    it('tells a new plan\'s first review nothing of the plan before it', async () => {
+      await withPins(SONNET, HAIKU, async () => {
+        const { tissue } = actors();
+        const ctx = makeCtx();
+        vi.spyOn(tissue, 'plan').mockResolvedValue(three());
+        vi.spyOn(tissue, 'execute').mockResolvedValue(result);
+        ctx.llm.enqueueText(twoOfThree);
+        ctx.llm.enqueueText(JSON.stringify({ approved: false, reasoning: 'GAP: no negative case.', scope: 'ephemeral' }));
+        ctx.llm.enqueueText(allThree);
+        await tissue.handle({ description: 'Implement signed addition' }, ctx);
+        const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
+        expect(reviews).toHaveLength(3);
+        expect(reviews[1]!.userContent).toContain(FAULT_NOTE);
+        expect(reviews[2]!.userContent).not.toContain(FAULT_NOTE);
+        expect(reviews[2]).toMatchObject({ model: SONNET, params: ROOT_DELEGATION_REVIEW_PARAMS });
+      });
+    });
+
+    it('re-reviews a child plan on the other model after a fault the host cannot state, untold', async () => {
       await withPins(SONNET, HAIKU, async () => {
         const { tissue, cell } = actors();
         const ctx = makeCtx();
-        ctx.llm.enqueue({ text: '{"approved": true', stopReason: 'max_tokens', usage: { inputTokens: 1, outputTokens: 1 } });
-        ctx.llm.enqueueText(approval);
+        ctx.llm.enqueue(cut);
         ctx.llm.enqueueText(approval);
         await tissue.validatePlan(cell, runnable(), { description: 'add', acceptanceTests: suite }, ctx);
         const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
-        expect(reviews[0]!.model).toBe(SONNET);
-        expect(reviews.at(-1)).toMatchObject({ model: HAIKU, params: ROOT_DELEGATION_REVIEW_PARAMS });
+        expect(reviews.map(call => [call.model, call.params])).toEqual([[SONNET, PLAN_VERDICT_PARAMS], [HAIKU, ROOT_DELEGATION_REVIEW_PARAMS]]);
+        expect(reviews[1]!.userContent).not.toContain(FAULT_NOTE);
+      });
+    });
+
+    // Runs 7ef6178d and 10efc325: Sonnet approved a cell plan, classifying every subtask but its last (the join).
+    it('re-reads a child classification fault on the dearer model, told the indices', async () => {
+      await withPins(SONNET, HAIKU, async () => {
+        const { tissue, cell } = actors();
+        const ctx = makeCtx();
+        ctx.llm.enqueueText(twoOfThree);
+        ctx.llm.enqueueText(allThree);
+        const verdict = await tissue.validatePlan(cell, three(), { description: 'add', acceptanceTests: suite }, ctx);
+        expect(verdict.approved).toBe(true);
+        const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
+        expect(reviews.map(call => [call.model, call.params])).toEqual([[SONNET, PLAN_VERDICT_PARAMS], [SONNET, ROOT_DELEGATION_REVIEW_PARAMS]]);
+        expect(reviews[1]!.userContent).toContain('The plan has 3 subtasks (indices 0 to 2); delegationReview.subtasks carried no entry for subtask 2. ' +
+          'Every subtask needs its own entry, the plan\'s last included: "integration" is its own field, not an entry of "subtasks", even when the last subtask\'s suite is the integration suite.');
+      });
+    });
+
+    // Across vendors, unpriced, or one model on both tiers, the host ranks nothing: the other model reads again, as before, told the classification's indices.
+    it.each([['api:anthropic:claude-haiku-4-5', 'api:openai:gpt-5.6-terra'], [SONNET, SONNET]])('keeps the usual second reader where it cannot rank the two (%s / %s)', async (l1, l2) => {
+      await withPins(l1, l2, async () => {
+        const { tissue, cell } = actors();
+        const ctx = makeCtx();
+        vi.spyOn(tissue, 'plan').mockResolvedValue(three());
+        vi.spyOn(tissue, 'execute').mockResolvedValue(result);
+        ctx.llm.enqueueText(twoOfThree);
+        ctx.llm.enqueueText(allThree);
+        await tissue.handle({ description: 'Implement signed addition' }, ctx);
+        const root = ctx.llm.calls.filter(call => call.role === 'validate-plan');
+        expect(root.map(call => [call.model, call.params])).toEqual([[l2, ROOT_DELEGATION_REVIEW_PARAMS], [l1, VALIDATION_PARAMS]]);
+        expect(root[1]!.userContent).toContain(FAULT_NOTE);
+
+        const before = ctx.llm.calls.length;
+        ctx.llm.enqueueText(twoOfThree);
+        ctx.llm.enqueueText(allThree);
+        await tissue.validatePlan(cell, three(), { description: 'add', acceptanceTests: suite }, ctx);
+        expect(ctx.llm.calls.slice(before).filter(call => call.role === 'validate-plan').map(call => [call.model, call.params])).toEqual([
+          [l1, PLAN_VERDICT_PARAMS],
+          [l2, ROOT_DELEGATION_REVIEW_PARAMS],
+        ]);
       });
     });
   });
@@ -498,7 +600,9 @@ describe('root delegation review robustness', () => {
     }],
   ];
 
-  it.each(faults)('reviews the same plan again on the validation model after %s', async (_, fault) => {
+  // The suite's pins are Haiku on tier 1 and Sonnet on tier 2 of one vendor. Only the classification
+  // fault is stated to the re-read, which the dearer review model then serves itself.
+  it.each(faults)('reviews the same plan again after %s', async (name, fault) => {
     const { tissue } = actors();
     const ctx = makeCtx();
     const plan = vi.spyOn(tissue, 'plan').mockResolvedValue(runnable());
@@ -514,10 +618,31 @@ describe('root delegation review robustness', () => {
     expect(plan).toHaveBeenCalledOnce();
     const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
     expect(reviews).toHaveLength(2);
-    expect(reviews[0]?.model).toBe(modelForTier(2));
-    expect(reviews[1]?.model).toBe(modelForTier(1));
-    expect(reviews[1]?.params).toEqual(VALIDATION_PARAMS);
+    const stated = name === 'duplicate indices';
+    expect(reviews.map(call => [call.model, call.params])).toEqual([
+      [modelForTier(2), ROOT_DELEGATION_REVIEW_PARAMS],
+      stated ? [modelForTier(2), ROOT_DELEGATION_REVIEW_PARAMS] : [modelForTier(1), VALIDATION_PARAMS],
+    ]);
+    expect(reviews[0]?.userContent).not.toContain(FAULT_NOTE);
+    expect(reviews[1]?.userContent.includes(FAULT_NOTE)).toBe(stated);
     expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it('says which entries a classification repeats or invents', () => {
+    const three = makePlan({ subtasks: [0, 1, 2].map(n => ({ description: `Phase ${n}`, outputs: [`add${n}.ts`], acceptanceTests: suite })) });
+    const fault = (indices: number[]) => enforceParsedDelegationReview(three, {
+      ...review(['vitest']).delegationReview, subtasks: indices.map(index => ({ index, kind: 'vitest' as const, reason: 'r' })) }, false);
+    expect(fault([0, 1, 2])).toBeUndefined();
+    expect(fault([0, 0, 1])).toMatchObject({ delegationRefusal: 'reviewer',
+      reasoning: expect.stringContaining('carried no entry for subtask 2; more than one entry for subtask 0.') });
+    expect(fault([0, 1, 2, 3])?.reasoning).toContain('carried an entry for subtask 3, which the plan does not have.');
+    expect(isClassificationFault(fault([0, 1])!)).toBe(true);
+    expect(isClassificationFault({ delegationRefusal: 'plan', reasoning: fault([0, 1])!.reasoning })).toBe(false);
+    expect(enforceParsedDelegationReview(runnable(), { ...review(['vitest']).delegationReview, subtasks: [] }, false)?.reasoning)
+      .toContain('The plan has 1 subtask (index 0); delegationReview.subtasks carried no entry for subtask 0.');
+    expect(fault([])?.reasoning).toContain('carried no entry for subtask 0, 1, 2.');
+    expect(reviewFaultNote(undefined)).toBe('');
+    expect(reviewFaultNote('x'.repeat(1300))).toContain(`${'x'.repeat(1200)} [truncated]`);
   });
 
   it.each(faults)('reviews a child plan again on the root review model after %s, never handing the fault to its planner', async (_, fault) => {
@@ -533,6 +658,8 @@ describe('root delegation review robustness', () => {
       [modelForTier(1), PLAN_VERDICT_PARAMS],
       [modelForTier(2), ROOT_DELEGATION_REVIEW_PARAMS],
     ]);
+    expect(reviews[0]?.userContent).not.toContain(FAULT_NOTE);
+    expect(reviews[1]?.userContent.includes(FAULT_NOTE)).toBe(_ === 'duplicate indices');
   });
 
   it('returns a child plan review that faults twice as a reviewer refusal, never a thrown error', async () => {
@@ -2525,6 +2652,8 @@ describe('repair-not-refuse at the root review (ATOMA_REVIEW_REPAIR)', () => {
       const reviews = ctx.llm.calls.filter(call => call.role === 'validate-plan');
       expect(reviews).toHaveLength(2);
       expect(reviews[1]?.params).toEqual(VALIDATION_PARAMS);
+      // One note names a fault: the repair's own, never the classification's beside it.
+      expect(reviews[1]?.userContent).not.toContain('AN EARLIER REVIEW OF THIS SAME PLAN');
       expect(reviews[0]?.userContent).not.toContain('YOUR EARLIER planRepair');
       expect(reviews[1]?.userContent).toContain('YOUR EARLIER planRepair OF THIS SAME PLAN COULD NOT BE APPLIED');
       expect(reviews[1]?.userContent).toContain(deltas === byText ? 'not an id of this task\'s acceptance criteria (c1)' : 'planRepair.deltas.0.kind: Invalid discriminator value');
@@ -2573,7 +2702,9 @@ describe('repair-not-refuse at the root review (ATOMA_REVIEW_REPAIR)', () => {
     expect(reviews).toHaveLength(2);
     expect(reviews[0]?.userContent).not.toContain(CHALLENGE);
     expect(reviews[1]?.userContent).toContain(`${CHALLENGE}; the host found: Independent work must have parallel child branches with real dependencies: addition and subtraction share nothing`);
-    expect(reviews[1]?.params).toEqual(VALIDATION_PARAMS);
+    // A fan-out contradiction is a fault the host states: the dearer review model of the suite's pins reads again itself.
+    expect(reviews.map(call => [call.model, call.params])).toEqual([[modelForTier(2), ROOT_DELEGATION_REVIEW_PARAMS], [modelForTier(2), ROOT_DELEGATION_REVIEW_PARAMS]]);
+    expect(reviews[1]?.userContent).not.toContain('AN EARLIER REVIEW OF THIS SAME PLAN');
     expect(execute.mock.calls[0]?.[1]).toEqual(planSchema.parse(oneModule(cellName)));
   });
 
