@@ -1430,9 +1430,21 @@ export const planDeltasReplySchema = z.object({
   planDeltas: z.object({ base: z.string().trim().min(1), deltas: planDeltaListSchema }),
 });
 
-/** A plan reply's second object that answers with deltas rather than a whole plan. */
+/**
+ * A plan reply's second object that answers with deltas rather than a whole
+ * plan: it carries `planDeltas` and no non-empty `subtasks` array. Whole-plan
+ * fields beside it are ignored. 5 of the 62 production delta replies to
+ * 2026-12-07 carried `"subtasks": []` beside placeholder fields
+ * (`"expectedOutput": "unused-whole-plan-placeholder"`, runs ff9c2845,
+ * 1de566c8, 522a8046); each was read as an empty whole plan and refused, an
+ * attempt spent. A non-array `subtasks` was worse: `planSchema`'s preprocess
+ * would make a one-subtask plan of the placeholder `expectedOutput`. A reply
+ * with subtasks AND deltas is still the whole plan it writes.
+ */
 function isPlanDeltasReply(raw: unknown): boolean {
-  return !!raw && typeof raw === 'object' && !Array.isArray(raw) && 'planDeltas' in raw && !('subtasks' in raw);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !('planDeltas' in raw)) return false;
+  const subtasks = (raw as { subtasks?: unknown }).subtasks;
+  return !(Array.isArray(subtasks) && subtasks.length > 0);
 }
 
 /**

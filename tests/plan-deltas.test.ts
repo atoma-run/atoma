@@ -191,6 +191,31 @@ describe('parsePlanPair with a retained base', () => {
     expect(kind(deltaReply([], 'f'.repeat(64)), { base })).toBe('schema');
   });
 
+  // The second object as runs ff9c2845, 1de566c8 and 522a8046 wrote it: deltas beside placeholder whole-plan fields.
+  const placeholders = { reasoning: 'r', delivery: 'files', subtasks: [], aggregation: { mode: 'sequential' }, expectedOutput: 'unused-whole-plan-placeholder' };
+
+  it('reads deltas beside placeholder whole-plan fields with empty subtasks as deltas', () => {
+    expect(parsePlanPair(reply('Urea', { ...placeholders, planDeltas: { base: base.digest, deltas: replaceSuite } }),
+      l2StrategySchema, 'end_turn', { base }).plan).toEqual(applyPlanDeltas(base.plan, replaceSuite));
+    expect(parsePlanPair(reply('Urea', { ...placeholders, planDeltas: { base: base.digest, deltas: [] } }),
+      l2StrategySchema, 'end_turn', { base }).plan).toEqual(base.plan);
+    // A non-array `subtasks` would otherwise become a one-subtask plan of the placeholder `expectedOutput`.
+    for (const subtasks of [null, 'none', {}]) {
+      expect(parsePlanPair(reply('Urea', { ...placeholders, subtasks, planDeltas: { base: base.digest, deltas: replaceSuite } }),
+        l2StrategySchema, 'end_turn', { base }).plan).toEqual(applyPlanDeltas(base.plan, replaceSuite));
+    }
+    // Still bound to the retained base, and still no plan without one.
+    expect(kind(reply('Urea', { ...placeholders, planDeltas: { base: 'f'.repeat(64), deltas: replaceSuite } }), { base })).toBe('schema');
+    expect(kind(reply('Urea', { ...placeholders, planDeltas: { base: base.digest, deltas: replaceSuite } }))).toBe('schema');
+  });
+
+  it('reads a reply carrying subtasks and deltas as the whole plan it writes', () => {
+    const whole = rawPlan('Urea');
+    const written = { ...whole, subtasks: [{ ...whole.subtasks[0], acceptanceTests: { ...suite, source: NEGATIVE } }] };
+    expect(parsePlanPair(reply('Urea', { ...written, planDeltas: { base: base.digest, deltas: replaceSuite } }),
+      l2StrategySchema, 'end_turn', { base }).plan).toEqual(planSchema.parse(written));
+  });
+
   it('refuses a 12,001-character suite, in a delta reply and in a whole plan', () => {
     const long = `${NEGATIVE}\n//${'x'.repeat(12_001 - NEGATIVE.length - 3)}`;
     expect(long).toHaveLength(12_001);
@@ -258,6 +283,19 @@ describe('the root loop under ATOMA_REVIEW_REPAIR', () => {
     expect(reviews).toHaveLength(2);
     expect(reviews[1]?.userContent).toContain("toThrow(TypeError)");
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('reviews and executes deltas written beside placeholder whole-plan fields, with no attempt spent on their shape', async () => {
+    const { tissue, cellName } = actors();
+    const deltas = (prompt: string) => reply(cellName, { reasoning: 'r', delivery: 'files', subtasks: [], aggregation: { mode: 'sequential' },
+      expectedOutput: 'unused-whole-plan-placeholder', planDeltas: { base: digestIn(prompt), deltas: replaceSuite } });
+    const ctx = makeCtx({ llm: routedLlm([reply(cellName, rawPlan(cellName)), deltas], [refusal, approval(1)]) });
+    const execute = vi.spyOn(tissue, 'execute').mockResolvedValue(delivered);
+
+    await tissue.handle({ description: 'Implement signed addition' }, ctx);
+
+    expect(ctx.llm.calls.filter(call => call.role === 'plan')).toHaveLength(2);
+    expect(execute.mock.calls[0]?.[1] as Plan).toEqual(applyPlanDeltas(planSchema.parse(rawPlan(cellName)), replaceSuite));
   });
 
   it('spends one attempt on a wrong base, tells the planner why, and keeps the base for the next reply', async () => {
@@ -337,6 +375,25 @@ describe('an empty delta reply in the cell loop', () => {
     expect(await plan.mock.results[1]!.value as Plan).toEqual(first);
     expect(ctx.llm.calls.filter(call => call.role === 'validate-plan')).toHaveLength(2);
     expect(execute.mock.calls[0]?.[1]).toEqual(first);
+  });
+
+  // Runs 1de566c8 and 522a8046 (2026-12-01/02): the cell planner wrote its
+  // deltas beside placeholder whole-plan fields and `"subtasks": []`.
+  it.each([[[]], [replaceSuite]])('reads deltas beside placeholder fields and empty subtasks as deltas (%#)', async (deltas) => {
+    const { tissue, cell } = actors();
+    const placeholder = (prompt: string) => reply('Urea', { reasoning: 'r', delivery: 'files', subtasks: [], aggregation: { mode: 'sequential' },
+      expectedOutput: 'unused-whole-plan-placeholder', planDeltas: { base: digestIn(prompt), deltas } });
+    const ctx = makeCtx({ llm: routedLlm([reply('Urea', rawPlan('Urea')), placeholder], [refusal, approval(1)]) });
+    const plan = vi.spyOn(cell, 'plan');
+    const execute = vi.spyOn(cell, 'execute').mockResolvedValue(delivered);
+    vi.spyOn(tissue, 'validateResult').mockResolvedValue({ approved: true, reasoning: 'the phase holds' });
+
+    const result = await superviseLoop(tissue, cell, { description: 'Implement signed addition' }, ctx, hooks);
+
+    expect(result.trace.some(entry => entry.kind === 'plan-unparseable')).toBe(false);
+    expect(plan).toHaveBeenCalledTimes(2);
+    const first = await plan.mock.results[0]!.value as Plan;
+    expect(execute.mock.calls[0]?.[1]).toEqual(applyPlanDeltas(first, deltas));
   });
 });
 
