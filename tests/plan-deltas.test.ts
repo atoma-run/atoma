@@ -13,6 +13,8 @@ import { closeStoreHandles } from '../src/core/stores.js';
 import type { LlmCompletionRequest, LlmCompletionResponse, Plan, Result, Task } from '../src/core/types.js';
 import { makeCtx } from './helpers.js';
 import { PARENT_TEST_AUTHORED_SOURCE_MAX_CHARS } from '../src/contracts/parentTests.js';
+import { PREVIOUS_PLAN_MAX_CHARS, previousPlanLines } from '../src/atoms/taskContext.js';
+import { LITERAL_CONTRACT_MARKER, SHARED_CONTRACT_BLOCK_REFERENCE, hostLiteralContractBlock, preservePlanLiteralContracts, stripLiteralContractBlock } from '../src/atoms/prompts.js';
 
 // M3 of records/designs/replan-loop-2026-10-23.md: behind ATOMA_REVIEW_REPAIR a
 // planner may answer a refusal with typed deltas on its retained refused plan.
@@ -166,6 +168,89 @@ describe('applyPlanDeltas', () => {
   });
 });
 
+describe('previousPlanLines', () => {
+  const withProse = (chars: number) => planBase(planSchema.parse({ ...rawPlan('Urea'), reasoning: 'r'.repeat(chars) }));
+  const rendered = (base: ReturnType<typeof withProse>) => previousPlanLines(base)[2]!;
+
+  it('shows a base of up to PREVIOUS_PLAN_MAX_CHARS whole, and cuts one beyond it there, saying so', () => {
+    expect(PREVIOUS_PLAN_MAX_CHARS).toBe(16_000);
+    const whole = rendered(withProse(13_711));
+    expect(whole).not.toContain('[cut at');
+    expect(whole.length).toBeGreaterThan(13_711);
+    const cut = rendered(withProse(20_000));
+    expect(cut).toContain('[cut at 16,000 characters; the host holds the whole plan]');
+    expect(cut.indexOf(' [cut at')).toBe(PREVIOUS_PLAN_MAX_CHARS);
+  });
+
+  it('never cuts between the two halves of a surrogate pair', () => {
+    const withEmoji = (pad: number) => planBase(planSchema.parse({ ...rawPlan('Urea'), reasoning: `${'r'.repeat(pad)}😀${'r'.repeat(20_000)}` }));
+    const probe = JSON.stringify(withEmoji(PREVIOUS_PLAN_MAX_CHARS).plan).indexOf('😀');
+    // The emoji's high half on the bound's last character.
+    const base = withEmoji(PREVIOUS_PLAN_MAX_CHARS - (probe - (PREVIOUS_PLAN_MAX_CHARS - 1)));
+    expect(JSON.stringify(base.plan).charCodeAt(PREVIOUS_PLAN_MAX_CHARS - 1)).toBe(0xd83d);
+    const cut = rendered(base);
+    expect(cut).toContain(' [cut at 16,000 characters');
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(cut)).toBe(false);
+  });
+
+  // Run 9965c091: a six-subtask cell base carried the host's 1,644-character
+  // block six times, 17,169 characters whole and still cut at 16,000.
+  const clauses = `POST /add must reject {"a": "text"} with status 400. ${'Every operand must be a finite number. '.repeat(40)}`.trim();
+  const cellTask = `Implement signed addition\n\n${LITERAL_CONTRACT_MARKER}\n${clauses}`;
+  const cellBase = (count: number) => planBase(preservePlanLiteralContracts(planSchema.parse({
+    ...rawPlan('Urea'),
+    subtasks: Array.from({ length: count }, (_, n) => ({ description: `Phase ${n}: ${'implement the signed addition contract. '.repeat(30)}`,
+      preferredChild: 'Urea', outputs: [`add${n}.ts`], acceptanceTests: suite, ...(n > 0 ? { dependsOn: [n - 1] } : {}) })),
+  }), cellTask));
+
+  it('gives the host\'s contract block once, a reference in each description, and leaves the digest alone', () => {
+    const base = cellBase(6);
+    const whole = JSON.stringify(base.plan).length;
+    expect(whole).toBeGreaterThan(PREVIOUS_PLAN_MAX_CHARS);
+    const lines = previousPlanLines(base, cellTask);
+    const text = lines.join('\n');
+    expect(text).not.toContain('[cut at');
+    expect(text.split(LITERAL_CONTRACT_MARKER)).toHaveLength(2);
+    expect(lines[2]!.split(SHARED_CONTRACT_BLOCK_REFERENCE)).toHaveLength(7);
+    expect(lines[3]).toContain('ends the description of 6 subtasks above');
+    expect(lines[4]).toBe(hostLiteralContractBlock(cellTask));
+    expect(lines[1]).toContain(`digest ${base.digest};`);
+  });
+
+  it('shows the plan as stored when a description carries any other block, or the task yields none', () => {
+    const base = cellBase(2);
+    const differing = planBase({ ...base.plan, subtasks: base.plan.subtasks.map((subtask, n) => n === 1 ? { ...subtask, description: `${subtask.description} (amended)` } : subtask) });
+    const twice = planBase({ ...base.plan, subtasks: base.plan.subtasks.map((subtask, n) => n === 1 ? { ...subtask, description: `${LITERAL_CONTRACT_MARKER} ${subtask.description}` } : subtask) });
+    // The host's block once, at the end, but after a single newline: only the whole tail tells it apart.
+    const oneNewline = planBase({ ...base.plan, subtasks: base.plan.subtasks.map((subtask, n) => n === 1
+      ? { ...subtask, description: subtask.description.replace(`\n\n${LITERAL_CONTRACT_MARKER}`, `\n${LITERAL_CONTRACT_MARKER}`) } : subtask) });
+    for (const [plan, task] of [[differing, cellTask], [twice, cellTask], [oneNewline, cellTask], [base, 'Implement signed addition']] as const) {
+      const lines = previousPlanLines(plan, task);
+      expect(lines[2]).not.toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+      expect(lines[3]).toMatch(/^Reply with a whole plan OR planDeltas/);
+    }
+  });
+
+  it('turns a copied reference back into the block, so a verbatim copy is the stored description', () => {
+    const base = cellBase(2);
+    const shown = JSON.parse(previousPlanLines(base, cellTask)[2]!) as Plan;
+    const copied = { ...base.plan, subtasks: base.plan.subtasks.map((subtask, n) => ({ ...subtask, description: shown.subtasks[n]!.description })) };
+    expect(copied.subtasks[0]!.description).toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+    expect(preservePlanLiteralContracts(copied, cellTask)).toEqual(base.plan);
+    // A copied reference is host text: dropped even where the task yields no block.
+    expect(preservePlanLiteralContracts(copied, 'Implement signed addition').subtasks.map(subtask => subtask.description))
+      .toEqual(base.plan.subtasks.map(subtask => subtask.description.slice(0, subtask.description.indexOf(`\n\n${LITERAL_CONTRACT_MARKER}`))));
+    expect(stripLiteralContractBlock(base.plan.subtasks[0]!.description)).not.toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+  });
+
+  it('leaves a contract block that quotes the reference alone, so a second pass changes nothing', () => {
+    const quoting = `Implement signed addition\n\n${LITERAL_CONTRACT_MARKER}\nPOST /add must reject {"a": "${SHARED_CONTRACT_BLOCK_REFERENCE}"} with status 400.`;
+    const once = preservePlanLiteralContracts(planSchema.parse(rawPlan('Urea')), quoting);
+    expect(once.subtasks[0]!.description).toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+    expect(preservePlanLiteralContracts(once, quoting)).toEqual(once);
+  });
+});
+
 describe('parsePlanPair with a retained base', () => {
   const base = planBase(planSchema.parse(rawPlan('Urea')));
   const deltaReply = (deltas: unknown, digest = base.digest) => reply('Urea', { planDeltas: { base: digest, deltas } });
@@ -298,6 +383,51 @@ describe('the root loop under ATOMA_REVIEW_REPAIR', () => {
     expect(execute.mock.calls[0]?.[1] as Plan).toEqual(applyPlanDeltas(planSchema.parse(rawPlan(cellName)), replaceSuite));
   });
 
+  // Run 022520f5: the root base was cut at 6,000 characters before its last
+  // subtask, and the planner's deltas kept that subtask's refused suite.
+  it('shows the planner every subtask of a long refused plan, its last suite included', async () => {
+    const { tissue, cellName } = actors();
+    const last = `${NEGATIVE}\n// the last subtask's suite`;
+    const prose = (n: number) => `Phase ${n}: ${'implement and document the signed addition contract, every boundary named. '.repeat(40)}`;
+    const long = {
+      ...rawPlan(cellName),
+      subtasks: [0, 1, 2].map(n => ({ description: prose(n), preferredChild: cellName, outputs: [`add${n}.ts`],
+        acceptanceTests: { ...suite, source: n === 2 ? last : SOURCE }, ...(n > 0 ? { dependsOn: [n - 1] } : {}) })),
+    };
+    const resubmit = (prompt: string) => reply(cellName, { planDeltas: { base: digestIn(prompt), deltas: [] } });
+    const ctx = makeCtx({ llm: routedLlm([reply(cellName, long), resubmit], [refusal, approval(3)]) });
+    vi.spyOn(tissue, 'execute').mockResolvedValue(delivered);
+
+    await tissue.handle({ description: 'Implement signed addition in three phases' }, ctx);
+
+    const prompt = ctx.llm.calls.filter(call => call.role === 'plan')[1]!.userContent;
+    const shown = prompt.slice(prompt.indexOf('PREVIOUS PLAN ('), prompt.indexOf('Reply with a whole plan OR planDeltas'));
+    // Between the old bound and the new one, as the median production root base (8,749).
+    expect(shown.length).toBeGreaterThan(9_000);
+    expect(shown.length).toBeLessThan(PREVIOUS_PLAN_MAX_CHARS);
+    expect(shown).not.toContain('[cut at');
+    expect(shown).toContain(`suite sha256 ${createHash('sha256').update(last).digest('hex')}`);
+  });
+
+  // A root base is the plan as authored, before routing appends the block:
+  // a goal that yields one still shows the base as stored.
+  it('shows a root base as authored under a goal that yields a contract block', async () => {
+    const { tissue, cellName } = actors();
+    const resubmit = (prompt: string) => reply(cellName, { planDeltas: { base: digestIn(prompt), deltas: [] } });
+    const ctx = makeCtx({ llm: routedLlm([reply(cellName, rawPlan(cellName)), resubmit], [refusal, approval(1)]) });
+    const execute = vi.spyOn(tissue, 'execute').mockResolvedValue(delivered);
+
+    await tissue.handle({ description: 'Implement signed addition. POST /add must reject {"a": "text"} with status 400.' }, ctx);
+
+    const prompt = ctx.llm.calls.filter(call => call.role === 'plan')[1]!.userContent;
+    const shown = prompt.slice(prompt.indexOf('PREVIOUS PLAN ('), prompt.indexOf('Reply with a whole plan OR planDeltas'));
+    expect(shown).not.toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+    expect(shown).not.toContain("The host's literal-contract block");
+    expect(shown).not.toContain(LITERAL_CONTRACT_MARKER);
+    // Routing appended the block to what executes.
+    expect((execute.mock.calls[0]?.[1] as Plan).subtasks[0]!.description).toContain(LITERAL_CONTRACT_MARKER);
+  });
+
   it('spends one attempt on a wrong base, tells the planner why, and keeps the base for the next reply', async () => {
     const { tissue, cellName } = actors();
     const wrong = reply(cellName, { planDeltas: { base: 'f'.repeat(64), deltas: replaceSuite } });
@@ -348,6 +478,77 @@ describe('the cell loop under ATOMA_REVIEW_REPAIR', () => {
     expect(executed).toEqual(applyPlanDeltas(first, split));
     expect(executed.subtasks.map(subtask => subtask.preferredChild)).toEqual(['Urea', 'Urea']);
     expect(executed.subtasks.map(subtask => subtask.acceptanceTests?.source)).toEqual([SOURCE, NEGATIVE]);
+  });
+});
+
+describe('a cell base carrying the host\'s contract block', () => {
+  const hooks: SupervisionHooks<L2Atom> = { applyByScope: child => Promise.resolve(child), branchOnEscalation: () => Promise.resolve() };
+
+  it('shows the block once, applies deltas to the base as stored, and executes descriptions that carry it', async () => {
+    const { tissue, cell } = actors();
+    const clauses = 'POST /add must reject {"a": "text"} with status 400.';
+    const task: Task = { description: `Implement signed addition\n\n${LITERAL_CONTRACT_MARKER}\n${clauses}` };
+    const two = { ...rawPlan('Urea'), subtasks: [0, 1].map(n => ({ description: `Phase ${n} of signed addition`, preferredChild: 'Urea',
+      outputs: [`add${n}.ts`], acceptanceTests: suite, ...(n ? { dependsOn: [0] } : {}) })) };
+    const deltas = (prompt: string) => reply('Urea', { planDeltas: { base: digestIn(prompt), deltas: replaceSuite } });
+    const ctx = makeCtx({ llm: routedLlm([reply('Urea', two), deltas], [refusal, approval(2)]) });
+    const plan = vi.spyOn(cell, 'plan');
+    const execute = vi.spyOn(cell, 'execute').mockResolvedValue(delivered);
+    vi.spyOn(tissue, 'validateResult').mockResolvedValue({ approved: true, reasoning: 'the phase holds' });
+
+    await superviseLoop(tissue, cell, task, ctx, hooks);
+
+    const first = await plan.mock.results[0]!.value as Plan;
+    expect(first.subtasks.every(subtask => subtask.description.endsWith(`${LITERAL_CONTRACT_MARKER}\n${clauses}`))).toBe(true);
+    const prompt = ctx.llm.calls.filter(call => call.role === 'plan')[1]!.userContent;
+    const shown = prompt.slice(prompt.indexOf('PREVIOUS PLAN ('), prompt.indexOf('Reply with a whole plan OR planDeltas'));
+    expect(shown.split(SHARED_CONTRACT_BLOCK_REFERENCE)).toHaveLength(4); // two descriptions and the line naming it
+    expect(shown.split(LITERAL_CONTRACT_MARKER)).toHaveLength(2);
+    expect(digestIn(prompt)).toBe(planBase(first).digest);
+    const executed = execute.mock.calls[0]?.[1] as Plan;
+    expect(executed).toEqual(applyPlanDeltas(first, replaceSuite));
+    expect(executed.subtasks.every(subtask => subtask.description.endsWith(clauses) && !subtask.description.includes(SHARED_CONTRACT_BLOCK_REFERENCE))).toBe(true);
+  });
+
+  // Cell planners copy shown descriptions (runs 1de566c8, 7ef6178d, 9965c091):
+  // the copy carries the reference, which must never reach a child.
+  it.each(['a whole plan', 'a split part'])('executes %s copied from the shown descriptions with the block, once, and no reference', async (shape) => {
+    const { tissue, cell } = actors();
+    const clauses = 'POST /add must reject {"a": "text"} with status 400.';
+    const task: Task = { description: `Implement signed addition\n\n${LITERAL_CONTRACT_MARKER}\n${clauses}` };
+    const two = { ...rawPlan('Urea'), subtasks: [0, 1].map(n => ({ description: `Phase ${n} of signed addition`, preferredChild: 'Urea',
+      outputs: [`add${n}.ts`], acceptanceTests: suite, ...(n ? { dependsOn: [0] } : {}) })) };
+    const shownDescriptions = (prompt: string): string[] => {
+      const start = prompt.indexOf('\n', prompt.indexOf('PREVIOUS PLAN (')) + 1;
+      return (JSON.parse(prompt.slice(start, prompt.indexOf('\n', start))) as Plan).subtasks.map(subtask => subtask.description);
+    };
+    const copy = (prompt: string) => {
+      const [first, second] = shownDescriptions(prompt);
+      expect(first).toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+      return shape === 'a whole plan'
+        ? reply('Urea', { ...two, subtasks: two.subtasks.map((subtask, n) => ({ ...subtask, description: n ? second : first, acceptanceTests: { ...suite, source: NEGATIVE } })) })
+        : reply('Urea', { planDeltas: { base: digestIn(prompt), deltas: [{ kind: 'suite.split', target: 1, into: [
+          { description: second!, acceptanceTests: { ...suite, source: NEGATIVE } },
+          { description: `${second!} (second part)`, acceptanceTests: suite },
+        ] }] } });
+    };
+    const ctx = makeCtx({ llm: routedLlm([reply('Urea', two), copy], [refusal, approval(shape === 'a whole plan' ? 2 : 3)]) });
+    const plan = vi.spyOn(cell, 'plan');
+    const execute = vi.spyOn(cell, 'execute').mockResolvedValue(delivered);
+    vi.spyOn(tissue, 'validateResult').mockResolvedValue({ approved: true, reasoning: 'the phase holds' });
+
+    await superviseLoop(tissue, cell, task, ctx, hooks);
+
+    const stored = await plan.mock.results[0]!.value as Plan;
+    const executed = execute.mock.calls[0]?.[1] as Plan;
+    for (const subtask of executed.subtasks) {
+      expect(subtask.description).not.toContain(SHARED_CONTRACT_BLOCK_REFERENCE);
+      expect(subtask.description.split(LITERAL_CONTRACT_MARKER)).toHaveLength(2);
+      expect(subtask.description.endsWith(`\n\n${LITERAL_CONTRACT_MARKER}\n${clauses}`)).toBe(true);
+    }
+    // A verbatim copy comes back byte for byte as the description it was shown from.
+    expect(executed.subtasks[0]!.description).toBe(stored.subtasks[0]!.description);
+    expect(executed.subtasks[1]!.description).toBe(stored.subtasks[1]!.description);
   });
 });
 

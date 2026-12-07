@@ -7,7 +7,7 @@ import { PROBE_REVIEW_GUIDANCE } from '../contracts/probeManifest.js';
 import { workspacePreparationSchema, type PackageRoot } from '../contracts/workspacePreparation.js';
 import { SHELL_TIMEOUT_MAX_MS } from '../contracts/commandTimeouts.js';
 import { WORKSPACE_LIMITS } from '../contracts/workspaceLimits.js';
-import { stripLiteralContractBlock } from './prompts.js';
+import { LITERAL_CONTRACT_MARKER, SHARED_CONTRACT_BLOCK_REFERENCE, hostLiteralContractBlock, stripLiteralContractBlock } from './prompts.js';
 import { createHash } from 'node:crypto';
 import type { PlanBase } from '../core/atom.js';
 import { PARENT_TEST_AUTHORED_SOURCE_MAX_CHARS, PARENT_TEST_SOURCE_TARGET_CHARS } from '../contracts/parentTests.js';
@@ -218,30 +218,74 @@ export function planFeedbackLines(feedback: readonly string[] | undefined): stri
   return ['', 'PREVIOUS PLAN ATTEMPT:', ...entries.map(entry => `- ${entry}`)];
 }
 
-/** The rendered previous plan's bound: suites are shown by digest, so this is prose and routing. */
-export const PREVIOUS_PLAN_MAX_CHARS = 6_000;
+/**
+ * The rendered previous plan's bound. Suites are shown by digest, so this is
+ * prose and routing, but a root plan's prose is long. At 6,000 (2026-10-30,
+ * unmeasured) 22 of 28 production root bases and 24 of 83 cell bases were
+ * cut. Rebuilt exactly and rendered as here, the largest root base is
+ * 13,793 characters and the largest cell base 12,256; the cell base of run
+ * 9965c091, 17,169 with the host's contract block in each of its six
+ * descriptions, is 7,515 with it given once (`sharedContractBlock`). The cut
+ * drops the last subtasks, which deltas still name by index: it hid subtask
+ * 2 of run 022520f5, whose refused suite that run's last reply kept. At
+ * 16,000 none of the 111 is cut, in prompts of about 99,000 (cell) and
+ * 126,000 (root) characters ([record](../../records/incidents/plan-delta-placeholders-2026-12-07.md#the-cut-previous-plan)).
+ */
+export const PREVIOUS_PLAN_MAX_CHARS = 16_000;
+
+/**
+ * A cell's stored plan ends every subtask description with the block the
+ * host appends for its task (`preservePlanLiteralContracts`), up to about
+ * 1,650 characters each, so a base repeats it per subtask. When every
+ * description that names the marker ends with exactly that block, once, the
+ * plan is shown with `SHARED_CONTRACT_BLOCK_REFERENCE` in its place and the
+ * block once after it; any other marker shows the plan as stored. Rendering
+ * only: the digest and the plan deltas apply to are the base's own, and the
+ * host turns a copied reference back into the block.
+ */
+function sharedContractBlock(plan: Plan, taskDescription: string): { plan: Plan; block: string; count: number } | undefined {
+  const block = hostLiteralContractBlock(taskDescription);
+  if (!block) return undefined;
+  const tail = `\n\n${block}`;
+  const carried = plan.subtasks.filter((subtask) => subtask.description.includes(LITERAL_CONTRACT_MARKER));
+  if (carried.length === 0 || carried.some((subtask) => !subtask.description.endsWith(tail)
+    || subtask.description.indexOf(LITERAL_CONTRACT_MARKER) !== subtask.description.length - block.length)) return undefined;
+  return {
+    block,
+    count: carried.length,
+    plan: { ...plan, subtasks: plan.subtasks.map((subtask) => subtask.description.endsWith(tail)
+      ? { ...subtask, description: `${subtask.description.slice(0, -tail.length)}\n\n${SHARED_CONTRACT_BLOCK_REFERENCE}` }
+      : subtask) },
+  };
+}
 
 /**
  * The retained refused plan on the planner-feedback channel (`Atom.plan`'s
  * `context.base`, ATOMA_REVIEW_REPAIR only), and the delta reply it admits.
  * Each suite is shown as its sha256, first line and size, never its bytes: a
  * planner keeps a suite by not naming it and replaces one whole
- * (`applyPlanDeltas`). Nothing when there is no base.
+ * (`applyPlanDeltas`). `taskDescription` is the planner's own task, whose
+ * literal-contract block the host appends (`sharedContractBlock`). Nothing
+ * when there is no base.
  */
-export function previousPlanLines(base: PlanBase | undefined): string[] {
+export function previousPlanLines(base: PlanBase | undefined, taskDescription = ''): string[] {
   if (!base) return [];
-  const rendered = JSON.stringify(base.plan, (key, value: unknown) => {
+  const shared = sharedContractBlock(base.plan, taskDescription);
+  const rendered = JSON.stringify(shared?.plan ?? base.plan, (key, value: unknown) => {
     if (key !== 'source' || typeof value !== 'string') return value;
     const firstLine = (value.split('\n', 1)[0] ?? '').trimEnd().slice(0, 120);
     return `[suite sha256 ${createHash('sha256').update(value).digest('hex')}; first line ${JSON.stringify(firstLine)}; ${value.length.toLocaleString('en-US')} characters]`;
   });
+  // Never between the two halves of a surrogate pair.
+  const end = /[\uD800-\uDBFF]/.test(rendered.charAt(PREVIOUS_PLAN_MAX_CHARS - 1)) ? PREVIOUS_PLAN_MAX_CHARS - 1 : PREVIOUS_PLAN_MAX_CHARS;
   const shown = rendered.length > PREVIOUS_PLAN_MAX_CHARS
-    ? `${rendered.slice(0, PREVIOUS_PLAN_MAX_CHARS)} [cut at ${PREVIOUS_PLAN_MAX_CHARS.toLocaleString('en-US')} characters; the host holds the whole plan]`
+    ? `${rendered.slice(0, end)} [cut at ${PREVIOUS_PLAN_MAX_CHARS.toLocaleString('en-US')} characters; the host holds the whole plan]`
     : rendered;
   return [
     '',
     `PREVIOUS PLAN (digest ${base.digest}; suites shown as sha256 + first line + size):`,
     shown,
+    ...(shared ? [`The host's literal-contract block, which ends the description of ${shared.count} subtask${shared.count === 1 ? '' : 's'} above in place of ${SHARED_CONTRACT_BLOCK_REFERENCE}:`, shared.block] : []),
     `Reply with a whole plan OR planDeltas on base ${base.digest}: the same two-object array, its second object either a whole plan or`,
     `{"planDeltas": {"base": "${base.digest}", "deltas": [...]}}, which the host applies to the previous plan in order (each index names a subtask`,
     `of the plan as the earlier deltas left it) and reviews as a whole plan; an empty list resubmits that plan unchanged. At most ${PLAN_DELTAS_MAX} deltas, at most ${PLAN_DELTAS_SUITE_MAX} of them carrying a suite,`,

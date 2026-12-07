@@ -651,7 +651,7 @@ export const LITERAL_CONTRACT_PRESERVATION_GUIDANCE = [
   `subtasks that consume it. Never fill an omitted schema from a familiar recipe.`,
 ].join('\n');
 
-const LITERAL_CONTRACT_MARKER = '== LITERAL CONTRACTS FROM TOP-LEVEL GOAL ==';
+export const LITERAL_CONTRACT_MARKER = '== LITERAL CONTRACTS FROM TOP-LEVEL GOAL ==';
 
 export function stripLiteralContractBlock(description: string): string {
   const marker = description.indexOf(LITERAL_CONTRACT_MARKER);
@@ -677,17 +677,45 @@ export function extractLiteralContractClauses(description: string): string {
   return [...new Set(clauses)].join('\n').slice(0, 1600);
 }
 
-export function preservePlanLiteralContracts(plan: Plan, taskDescription: string): Plan {
+/**
+ * What a previous-plan view (`previousPlanLines`) shows in a description in
+ * place of the block below, given once after the plan. A planner that copies
+ * a shown description copies this reference; `preservePlanLiteralContracts`
+ * removes it before appending the block, so a verbatim copy comes back byte
+ * for byte as the description it was shown from.
+ */
+export const SHARED_CONTRACT_BLOCK_REFERENCE = '[the host appends its literal-contract block here]';
+
+/** The block `preservePlanLiteralContracts` appends for this task, or '' when its description yields no clause. */
+export function hostLiteralContractBlock(taskDescription: string): string {
   const clauses = extractLiteralContractClauses(taskDescription);
-  if (!clauses) return plan;
-  const block = `${LITERAL_CONTRACT_MARKER}\n${clauses}`;
+  return clauses ? `${LITERAL_CONTRACT_MARKER}\n${clauses}` : '';
+}
+
+/**
+ * The description without a copied reference, before any literal-contract
+ * block only: a block is the task's own text and may quote anything, so a
+ * second pass leaves a preserved plan unchanged. A planner's own text that
+ * quotes this host string loses it; only a goal about this rendering would.
+ */
+function withoutContractReference(description: string): string {
+  const marker = description.indexOf(LITERAL_CONTRACT_MARKER);
+  const head = marker >= 0 ? description.slice(0, marker) : description;
+  const cleaned = head.split(`\n\n${SHARED_CONTRACT_BLOCK_REFERENCE}`).join('').split(SHARED_CONTRACT_BLOCK_REFERENCE).join('');
+  return marker >= 0 ? `${cleaned}${description.slice(marker)}` : cleaned;
+}
+
+export function preservePlanLiteralContracts(plan: Plan, taskDescription: string): Plan {
+  const block = hostLiteralContractBlock(taskDescription);
+  const copied = plan.subtasks.some((subtask) => subtask.description.includes(SHARED_CONTRACT_BLOCK_REFERENCE));
+  if (!block && !copied) return plan;
   return {
     ...plan,
-    subtasks: plan.subtasks.map((subtask) =>
-      subtask.description.includes(LITERAL_CONTRACT_MARKER)
-        ? subtask
-        : { ...subtask, description: `${subtask.description}\n\n${block}` }
-    ),
+    subtasks: plan.subtasks.map((subtask) => {
+      const description = withoutContractReference(subtask.description);
+      if (block && !description.includes(LITERAL_CONTRACT_MARKER)) return { ...subtask, description: `${description}\n\n${block}` };
+      return description === subtask.description ? subtask : { ...subtask, description };
+    }),
   };
 }
 

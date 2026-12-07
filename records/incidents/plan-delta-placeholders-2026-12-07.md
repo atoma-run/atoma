@@ -55,12 +55,73 @@ The ignored fields lose nothing on record: in all five placeholder replies,
 `aggregation` and `delivery` equal the refused plan's. A planner meaning to
 change the aggregation has `aggregation.set`.
 
+## The cut previous plan
+
+The planner sees the refused plan rendered with each suite as its sha256,
+first line and size, cut at `PREVIOUS_PLAN_MAX_CHARS`. The bound was set at
+6,000 when deltas landed (`8a83f018`, 2026-10-30) on the reasoning that,
+suites aside, the rest is prose and routing; it was not measured.
+
+Every base shown in production was rebuilt with the release's own code
+(`planSchema`, `applyPlanDeltas` for a base that earlier deltas made, the
+host's literal-contract block for a cell) and kept only when its sha256
+equalled the digest the prompt printed: 111 of 111 were. Sizes are of the
+plan as `previousPlanLines` renders it, the part its bound cuts; medians
+are the lower middle value, p90 the nearest rank:
+
+| | Root | Cell |
+|---|---|---|
+| bases shown | 28 | 83 |
+| cut at 6,000 | 22 | 24 |
+| as stored: median | 8,749 | 4,390 |
+| p90 | 10,979 | 8,724 |
+| largest | 13,793 | 17,169 |
+| over 16,000 | 0 | 1 |
+| carrying the host's contract block | 0 | 40 |
+| as now rendered: median | 8,749 | 4,006 |
+| p90 | 10,979 | 6,571 |
+| largest | 13,793 | 12,256 |
+| over 16,000 | 0 | 0 |
+| the plan prompt, median (an earlier count) | 126,054 | 99,098 |
+
+A root plan describes each phase at length, so the cut is the rule there,
+and it drops the LAST subtasks, which a delta still names by index. It hid
+subtask 2 of `022520f5`, whose refused suite that run's last reply kept; the
+census looked for no other harm.
+
+A cell's base is the plan after `preservePlanLiteralContracts`, which ends
+every subtask description with the same literal-contract block taken from
+the cell's task, up to about 1,650 characters each. The base of `9965c091`
+carried it six times: 17,169 characters, so still cut at 16,000, through the
+last subtask's criteria and proof obligations, which `criteria.assign` and
+`obligation.add` name. A first census, which rebuilt bases from the
+planner's reply alone, missed the block and put every base under 14,000; an
+adversarial review caught it before commit.
+
+**Changed (same day):**
+- `PREVIOUS_PLAN_MAX_CHARS` is 16,000.
+- When every description that names the marker ends with exactly the block
+  the host appends for the planner's task, once, the plan is shown with
+  `[the host appends its literal-contract block here]` in its place and the
+  block once after the plan; otherwise the plan is shown as stored. It is
+  rendering only: the digest, and the plan deltas apply to, are the base as
+  stored. All 40 cell bases carrying the block are shown so; `9965c091`'s
+  is 7,515 characters. The largest cell base, 12,256, carries no block.
+- Cell planners copy shown descriptions into whole-plan replies (in the
+  locally held traces, 9 such replies to a base carrying the block). A
+  second adversarial review showed that a copied reference would reach the
+  executed plan and pile up at each replan. `preservePlanLiteralContracts`
+  therefore removes the reference before it appends the block, so a verbatim
+  copy comes back byte for byte as the description it was shown from.
+- A cut never falls between the two halves of a surrogate pair.
+
+None of the 111 production bases is cut at 16,000; the largest, a root
+base, is 2,207 characters under it and adds about 7,800 characters, some
+2,000 tokens, to a prompt of about 126,000, on a replan only. The cut and
+its marker are unchanged above the bound.
+
 ## Not changed
 
-- **The cut view of the previous plan.** It is cut in 22 of 28 root bases.
-  It hid the suite `022520f5`'s last reply kept, and no other failure in the
-  census is traced to it. Showing every subtask's index and suite digest
-  whatever the length would be a prompt change measured on one run.
 - **The delta that keeps a refused suite**, once in 62 replies.
 - **The root ladder.** About fifteen runs ended with the root ladder spent,
   10 to 33 minutes and $2.3 to $5.2 each, the discovery lost with them.
@@ -74,5 +135,9 @@ Check over the next 30 delta replies in production: the number refused as
 `plan does not match its schema` (5 of 62 here; any one carrying
 `planDeltas` reopens this); the delta replies whose placeholder `aggregation`
 or `delivery` differs from the base's (0 of 5 here; any one reopens ignoring
-them); and every run that ends on a spent root ladder, with the cause of each
-attempt.
+them); the bases still cut at 16,000, read from the `[cut at 16,000` marker
+in plan prompts (0 of 111 here; any one reopens the bound); every executed
+subtask description carrying `[the host appends its literal-contract block
+here]` before its literal-contract block (none can, by construction, unless
+the goal itself quotes it; any one reopens the rendering); and every
+run that ends on a spent root ladder, with the cause of each attempt.
