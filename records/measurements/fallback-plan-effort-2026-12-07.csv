@@ -1,0 +1,16 @@
+call,pass,run,planner_tier,served_model,recorded_parses,recorded_seconds,recorded_output_tokens,default_parses,default_seconds,default_output_tokens,default_stop,medium_parses,medium_seconds,medium_output_tokens,medium_served_effort
+0,1,7ef6178d,3,opus,True,817,82569,error,209,13897,safeguard_refusal,True,29,1867,medium
+1,1,1de566c8,2,sonnet,False,29,2565,True,47,3963,end_turn,True,42,3566,medium
+2,1,1de566c8,2,sonnet,True,30,2833,True,35,3132,end_turn,True,21,1895,medium
+3,1,1de566c8,2,sonnet,True,39,3283,True,111,9604,end_turn,True,52,4273,medium
+4,1,1de566c8,2,sonnet,False,87,7080,False,55,4409,end_turn,True,99,8061,medium
+5,1,81a243ed,2,sonnet,True,71,6267,True,51,4467,end_turn,True,74,6536,medium
+6,1,81a243ed,2,sonnet,True,126,10383,True,46,4011,end_turn,True,43,3374,medium
+7,1,b283f8da,2,sonnet,True,20,1718,True,32,2742,end_turn,True,18,1546,medium
+8,1,b283f8da,2,sonnet,True,34,2863,True,58,4924,end_turn,True,36,3050,medium
+9,1,b283f8da,2,sonnet,True,42,3499,True,28,2504,end_turn,True,20,1625,medium
+10,1,c6193f29,2,sonnet,False,18,1446,error,22,1688,transport_error,True,66,5988,medium
+11,1,c6193f29,2,sonnet,True,149,17358,False,10,709,end_turn,True,46,4106,medium
+12,1,c6193f29,2,sonnet,True,103,9219,True,259,24161,end_turn,True,64,5750,medium
+0,2,7ef6178d,3,opus,True,817,82569,True,160,11024,end_turn,True,32,1952,medium
+0,3,7ef6178d,3,opus,True,817,82569,,,,,True,39,2556,medium

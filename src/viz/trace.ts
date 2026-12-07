@@ -66,8 +66,10 @@ export interface VizLlmEvent {
    * The effort the transport SENT, when it reports one (the Claude CLI, since
    * 2026-12-03). Present without `effort` when the transport applied the
    * request's `uncappedEffort`: a result or plan verdict on the validation
-   * model (2026-12-06 for plans), or a molecule's first plan or first
-   * execution, on Sonnet or Opus.
+   * model (2026-12-06 for plans), a molecule's first plan or first
+   * execution, or a cell's or the root's fallback plan (2026-12-07), on
+   * Sonnet or Opus. Written on successful calls only: an errored call's event
+   * carries neither.
    */
   servedEffort?: 'low' | 'medium' | 'high';
   /**

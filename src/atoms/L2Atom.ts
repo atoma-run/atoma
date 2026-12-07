@@ -60,6 +60,7 @@ import {
   trustedApproval,
   STRATEGY_MAX_TOKENS,
   TaskChildrenMemo,
+  fallbackPlanParams,
 } from './cost.js';
 import {
   browserHolderFor,
@@ -2415,7 +2416,7 @@ export class L2Atom extends Atom implements Supervisor<L1Atom>, Peerable<L2Atom>
       this.toLlmRequest('fallback-plan', {
         systemPromptOverride: FALLBACK_SYSTEM_PROMPT,
         userContent,
-        params: this.params,
+        params: fallbackPlanParams(this.params),
         signal: ctx.signal,
       })
     );

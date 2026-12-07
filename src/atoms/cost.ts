@@ -309,6 +309,24 @@ export const PLAN_REVIEW_MAX_TOKENS = 8000;
 export const ROOT_DELEGATION_REVIEW_PARAMS: GenerationParams = { temperature: 0, maxTokens: PLAN_REVIEW_MAX_TOKENS, effort: 'medium' };
 
 /**
+ * What a cell's or the root's fallback plan names when its type pins no
+ * effort: `medium`, as `uncappedEffort`, which the Claude CLI alone reads, for
+ * Sonnet and Opus. At the transport's default one Opus fallback plan spent
+ * 817 seconds and 82,569 output tokens narrating, in the past tense, work no
+ * tool had run ([measurement](../../records/measurements/fallback-plan-effort-2026-12-07.md)).
+ * The fallback execution that follows keeps the default: a tool loop was not
+ * replayed.
+ */
+export const FALLBACK_PLAN_EFFORT = 'medium' as const;
+
+/** A type's own effort pin wins; otherwise the fallback plan names FALLBACK_PLAN_EFFORT. */
+export function fallbackPlanParams(params: GenerationParams): GenerationParams {
+  return params.effort === undefined && params.uncappedEffort === undefined
+    ? { ...params, uncappedEffort: FALLBACK_PLAN_EFFORT }
+    : params;
+}
+
+/**
  * The two models those reviews are read on: `review` first, `other` when the
  * first reader failed as the reviewer.
  *

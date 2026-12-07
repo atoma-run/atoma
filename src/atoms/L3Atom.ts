@@ -79,6 +79,7 @@ import {
   ROOT_DELEGATION_REVIEW_PARAMS,
   TaskChildrenMemo,
   thinkingReviewModels,
+  fallbackPlanParams,
 } from './cost.js';
 import {
   browserHolderFor,
@@ -1907,7 +1908,7 @@ export class L3Atom extends Atom implements Supervisor<L2Atom> {
       this.toLlmRequest('fallback-plan', {
         systemPromptOverride: FALLBACK_SYSTEM_PROMPT,
         userContent,
-        params: this.params,
+        params: fallbackPlanParams(this.params),
         signal: ctx.signal,
       })
     );

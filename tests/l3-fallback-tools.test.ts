@@ -7,7 +7,8 @@ import { FALLBACK_OPUS } from './tier-pins.js';
 import { MockLlmClient } from '../src/core/llm.js';
 import { makeCtx, jsonText } from './helpers.js';
 import { makePlan } from './helpers/factories.js';
-import type { RunContext, Tool, ToolExecutor } from '../src/core/types.js';
+import { FALLBACK_PLAN_EFFORT } from '../src/atoms/cost.js';
+import type { GenerationParams, RunContext, Tool, ToolExecutor } from '../src/core/types.js';
 
 /** `makeCtx()` hands back a MockLlmClient; annotating plain `RunContext` would
  *  widen `llm` to the interface and lose `enqueueText` / `calls`. */
@@ -139,5 +140,40 @@ describe('L3 fallback execute — tool access', () => {
     // Mirrors L1's 40-iteration budget for the validate → fix → re-validate
     // loop so fallback builds can actually converge.
     expect(call.maxToolIterations).toBe(40);
+  });
+});
+
+// records/measurements/fallback-plan-effort-2026-12-07.md
+describe('L3 fallback — effort', () => {
+  function makeL3WithParams(params: GenerationParams): L3Atom {
+    const reg = new AtomRegistry(openDb(':memory:'));
+    const type = reg.create(3, { description: 'd', systemPrompt: 's', tools: [sampleTool], params, createdBy: 't' });
+    return L3Atom.buildWithModel(type, reg, FALLBACK_OPUS);
+  }
+
+  it('names FALLBACK_PLAN_EFFORT on the fallback plan and keeps the default on the fallback execution', async () => {
+    const l3 = makeL3WithParams({});
+    l3.setFallbackMode(true);
+    const ctx: MockCtx = { ...makeCtx(), tools: new RecordingExecutor() };
+    ctx.llm.enqueueText(jsonText({ reasoning: 'r', proposedAction: 'p', expectedOutput: 'e' }));
+    ctx.llm.enqueueText(jsonText({ output: 'done', summary: 'ok' }));
+
+    const plan = await l3.plan({ description: 'build' }, ctx);
+    await l3.execute({ description: 'build' }, plan, ctx);
+
+    expect(ctx.llm.calls[0]!.role).toBe('fallback-plan');
+    expect(ctx.llm.calls[0]!.model).toBe(FALLBACK_OPUS);
+    expect(ctx.llm.calls[0]!.params).toEqual({ uncappedEffort: FALLBACK_PLAN_EFFORT });
+    expect(ctx.llm.calls[1]!.role).toBe('fallback-execute');
+    expect(ctx.llm.calls[1]!.params).toEqual({});
+  });
+
+  it("keeps a type's own effort pin on the fallback plan", async () => {
+    const l3 = makeL3WithParams({ effort: 'high' });
+    l3.setFallbackMode(true);
+    const ctx: MockCtx = { ...makeCtx(), tools: new RecordingExecutor() };
+    ctx.llm.enqueueText(jsonText({ reasoning: 'r', proposedAction: 'p', expectedOutput: 'e' }));
+    await l3.plan({ description: 'build' }, ctx);
+    expect(ctx.llm.calls[0]!.params).toEqual({ effort: 'high' });
   });
 });
