@@ -128,3 +128,60 @@ it('switches between green and gray tray badges as readiness changes, including 
   expect(mocks.trayImage).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'idle' }));
   expect(mocks.trayTooltip).toHaveBeenLastCalledWith('Atoma Compute');
 });
+
+// Run c2a237fd (2026-12-08): the Mac slept once, Atoma Compute stayed
+// disconnected after it woke, and a run waited 69 minutes for it.
+it('reconnects after sleep a computer that was connected and accepting work, and leaves a paused one as it was', async () => {
+  const base = { paired: true, issue: null, deviceName: 'Computer', download: null, diagnostic: null, allocations: [], transfers: [], resources: [] };
+  let runtime = computeDesktopStateSchema.parse({ ...base, connected: true, accepting: true, phase: 'connected' });
+  const sent: string[] = [];
+  let failPrepare = 1;
+  mocks.worker.postMessage.mockImplementation(({ id, command }: { id: number; command: ComputeDesktopCommand }) => {
+    sent.push(command.action);
+    if (command.action === 'disconnect') runtime = computeDesktopStateSchema.parse({ ...base, connected: false, accepting: true, phase: 'idle' });
+    // The first start after waking finds no network yet.
+    if (command.action === 'prepare') runtime = failPrepare-- > 0
+      ? computeDesktopStateSchema.parse({ ...base, connected: false, accepting: true, phase: 'error', issue: 'connection' })
+      : computeDesktopStateSchema.parse({ ...base, connected: true, accepting: true, phase: 'connected' });
+    void Promise.resolve().then(() => {
+      mocks.worker.emit('message', { kind: 'state', state: runtime });
+      mocks.worker.emit('message', { kind: 'reply', id, ok: true });
+    });
+  });
+  await import('../src/launcher/desktopApp/main.js');
+  await vi.waitFor(() => expect(mocks.power.listenerCount('resume')).toBe(1));
+  mocks.worker.emit('message', { kind: 'state', state: runtime });
+  mocks.power.emit('suspend');
+  await vi.waitFor(() => expect(sent).toContain('disconnect'));
+  // Two wake events in a row start one reconnect, not two.
+  mocks.power.emit('resume'); mocks.power.emit('resume');
+  await vi.waitFor(() => expect(sent.filter(action => action === 'prepare')).toHaveLength(1));
+  await vi.advanceTimersByTimeAsync(15_000);
+  await vi.waitFor(() => expect(sent.filter(action => action === 'prepare')).toHaveLength(2));
+  // Connected again: nothing more is sent, however long it stays awake.
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(sent.filter(action => action === 'prepare')).toHaveLength(2);
+
+  // Paused by its person (connected, not accepting): sleep disconnects it and waking leaves it alone.
+  runtime = computeDesktopStateSchema.parse({ ...base, connected: true, accepting: false, phase: 'connected' });
+  mocks.worker.emit('message', { kind: 'state', state: runtime });
+  sent.length = 0;
+  mocks.power.emit('suspend');
+  await vi.waitFor(() => expect(sent).toContain('disconnect'));
+  mocks.power.emit('resume');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).not.toContain('prepare');
+
+  // Anything the person does in the window after waking wins over the automatic reconnect.
+  runtime = computeDesktopStateSchema.parse({ ...base, connected: true, accepting: true, phase: 'connected' });
+  mocks.worker.emit('message', { kind: 'state', state: runtime });
+  sent.length = 0; failPrepare = 99;
+  mocks.power.emit('suspend');
+  await vi.waitFor(() => expect(sent).toContain('disconnect'));
+  mocks.power.emit('resume');
+  await vi.waitFor(() => expect(sent.filter(action => action === 'prepare')).toHaveLength(1));
+  await invoke('compute:command', { action: 'disconnect' });
+  const before = sent.filter(action => action === 'prepare').length;
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(sent.filter(action => action === 'prepare')).toHaveLength(before);
+});

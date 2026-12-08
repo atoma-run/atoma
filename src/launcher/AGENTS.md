@@ -488,6 +488,10 @@ The bundled renderer is sandboxed, isolated, has no Node or network access, and
 uses the closed `contracts/computeDesktop.ts` IPC. Main validates the sender frame
 and opens only fixed destinations or a validated one-use Atoma pairing URL.
 Closing hides the window; quitting/updates wait for confirmed workload teardown.
+Sleep disconnects; waking reconnects (the "Prepare" path) a computer that was connected
+and accepting work as it slept, retrying only connection, download and Docker faults for
+three minutes. A paused or disconnected computer stays so, and any command its person
+sends meanwhile wins (run c2a237fd, 2026-12-08: disconnected since one sleep).
 Unsigned previews never install updates. They show their version and the newest
 ADMITTED one (`/api/compute/desktop/version`, the maximum of
 `ATOMA_COMPUTE_APP_VERSIONS`), opening that version's release. Never the download

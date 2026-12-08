@@ -93,6 +93,33 @@ function send(command: ComputeDesktopCommand): Promise<void> {
     pending.set(id, { resolve, reject, timer }); worker.postMessage({ id, command });
   });
 }
+/**
+ * Sleep disconnects this computer; waking reconnects it when it was connected
+ * and accepting work as it went to sleep (run c2a237fd, 2026-12-08: a run
+ * waited 69 minutes for a Mac that had slept once and stayed disconnected).
+ * It takes the path of the "Prepare" button, which waits for Docker. A
+ * computer the person had paused or disconnected stays as they left it, and
+ * anything they do in the window meanwhile wins. The network may not be back
+ * yet, so a failed start is tried again for a few minutes, then left alone.
+ */
+const WAKE_RECONNECT_ATTEMPTS = 12, WAKE_RECONNECT_EVERY_MS = 15_000;
+const WAKE_TRANSIENT = new Set<ComputeDesktopState['issue']>(['connection', 'download', 'docker']);
+let wakeReconnect = false, wakeReconnecting = false, sleepStop: Promise<void> = Promise.resolve();
+async function reconnectAfterSleep(): Promise<void> {
+  // One loop at a time: a second wake while it runs is already served by it.
+  if (!wakeReconnect || wakeReconnecting) return;
+  wakeReconnecting = true;
+  await sleepStop;
+  for (let attempt = 0; attempt < WAKE_RECONNECT_ATTEMPTS && wakeReconnect && !quitting && !updates.pending; attempt++) {
+    if (state?.connected) break;
+    // Idle, or stopped on something that passes by itself; never over a fault the person must settle.
+    if (state?.paired && (state.phase === 'idle' && !state.preparationPending || state.phase === 'error' && WAKE_TRANSIENT.has(state.issue))) {
+      try { await send({ action: 'prepare' }); } catch { /* tried again below */ }
+    }
+    await new Promise(resolve => { setTimeout(resolve, WAKE_RECONNECT_EVERY_MS).unref(); });
+  }
+  wakeReconnect = false; wakeReconnecting = false;
+}
 function startWorker(): void {
     const smoke = !app.isPackaged && process.argv.includes('--compute-smoke');
     workerAlive = true;
@@ -158,6 +185,7 @@ else {
     ipcMain.handle('compute:state', event => { authorize(event); return state; });
     ipcMain.handle('compute:command', async (event, input: unknown) => { authorize(event); const command = computeDesktopCommandSchema.parse(input);
       if (command.action === 'disconnect-idle' || updates.pending && !['refresh', 'resources', 'pause', 'stop', 'disconnect'].includes(command.action)) throw new Error('An update is waiting for work to finish');
+      if (command.action !== 'refresh' && command.action !== 'resources') wakeReconnect = false;
       await send(command); });
     ipcMain.handle('compute:open', async (event, input: unknown) => { authorize(event); const link = computeDesktopLinkSchema.parse(input); if (link === 'updates') { const update = updates.snapshot(); if (!update.manual) await updates.action('check'); else await shell.openExternal(update.phase === 'available' && update.version ? releaseOf(update.version) : links.updates); } else await shell.openExternal(links[link]); });
     ipcMain.handle('compute:update-state', event => { authorize(event); return updates.snapshot(); });
@@ -174,11 +202,14 @@ else {
     tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Atoma Compute', click: show }, { type: 'separator' }, { label: t('quitMenu'), click: () => { void quit(); } }]));
     tray.on('click', show);
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Atoma Compute', submenu: [{ label: t('showMenu'), click: show }, { type: 'separator' }, { label: t('quitMenu'), accelerator: 'CmdOrCtrl+Q', click: () => { void quit(); } }] }, { role: 'editMenu' }, { role: 'viewMenu' }]));
-    powerMonitor.on('suspend', () => { void send({ action: 'disconnect' }).catch(() => {}); });
+    powerMonitor.on('suspend', () => {
+      wakeReconnect ||= !!state?.connected && state.accepting;
+      sleepStop = send({ action: 'disconnect' }).catch(() => {});
+    });
     await window.loadFile(join(root, 'index.html'));
     void updates.action('check');
     updateTimer = setInterval(() => { void updates.action('check'); }, 4 * 60 * 60_000);
     updateTimer.unref();
-    powerMonitor.on('resume', () => { void updates.action('check'); });
+    powerMonitor.on('resume', () => { void updates.action('check'); void reconnectAfterSleep(); });
   });
 }
