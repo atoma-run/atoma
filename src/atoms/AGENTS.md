@@ -380,8 +380,8 @@ load-bearing.
   parser refuses (`parentSuiteParseRefusal`: TypeScript's parse less the strict-mode lexical
   errors oxc accepts, such as `0777`, plus a misplaced `await` or `return`; run 7d071257 wrote
   `\\n` per line break; a regex literal ending in an escaped backslash before a parse error on its line is pointed out, run 022520f5) and an invalid regex literal refuse every time: no test of that module
-  can run. An escaped backslash before a class letter (`suiteRegexPrecheck`, run 2e6bdcfc) and
-  a test-file import refuse once per planner, then reach the review as host facts
+  can run; so does a `node:` specifier Node lacks (`node:fetch`). An escaped backslash before a class letter (`suiteRegexPrecheck`, run 2e6bdcfc),
+  a test-file import and a runtime import of `node:child_process` the suite does not mock (`suiteLoadsChildProcess`: the runner allows no child process, census 2026-12-08) refuse once per planner, then reach the review as host facts
   (reject-once-then-honour). The review reads `parentSuiteFacts.ts`'s HOST FACTS (where each
   import resolves; `parentSuiteSources.ts` follows relative dependencies within six
   observation-only source reads, direct imports first) and `parentSuiteReach.ts`'s line on

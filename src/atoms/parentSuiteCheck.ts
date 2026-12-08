@@ -1,3 +1,4 @@
+import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
 import { WATCHED_PROTOTYPES, WATCHED_STATICS } from '../contracts/assertionIntegrity.js';
@@ -27,6 +28,21 @@ const BUILTIN = new Set(VITEST_BUILTIN_MATCHERS);
 function configurationEntrypoint(specifier: string): boolean {
   return specifier === 'vite' || specifier === 'vitest/config' ||
     /(?:^|\/)vite(?:st)?\.config\.(?:[cm]?[jt]s)$/.test(specifier);
+}
+
+/**
+ * `node:fetch` and the like: a `node:` specifier Node does not have never
+ * loads, so no test of that suite runs (two plans in the census of 588
+ * production runs, 2026-12-08, both refused by their review). A fact, refused
+ * every time.
+ */
+const unknownNodeModule = (specifier: string): boolean => specifier.startsWith('node:') && !isBuiltin(specifier);
+
+/** `import('x')` with a literal specifier. `require` is not read: a suite is an ES module and may name a function so. */
+function calledModuleSpecifier(node: ts.Node): string | undefined {
+  if (!ts.isCallExpression(node) || node.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined;
+  const specifier = node.arguments[0];
+  return specifier && ts.isStringLiteralLike(specifier) ? specifier.text : undefined;
 }
 
 function runtimeModuleSpecifier(node: ts.Node): ts.Expression | undefined {
@@ -76,8 +92,14 @@ export function parentSuiteUnsupported(source: string): string[] {
   if (suiteParseErrors(file).length) return [];
   const found = new Set<string>();
   const extended = new Set<string>();
+  const loads = (specifier: string): void => {
+    if (unknownNodeModule(specifier)) found.add(`import ${JSON.stringify(specifier.slice(0, 80))} (Node has no such module)`);
+  };
   const visit = (node: ts.Node): void => {
     const module = runtimeModuleSpecifier(node);
+    if (module && ts.isStringLiteralLike(module)) loads(module.text);
+    const called = calledModuleSpecifier(node);
+    if (called !== undefined) loads(called);
     if (module && ts.isStringLiteralLike(module) && configurationEntrypoint(module.text)) {
       found.add(`configuration import ${JSON.stringify(module.text)}`);
     }
@@ -137,7 +159,45 @@ export function parentSuiteRefusal(label: string, source: string): string | unde
     'Use Vitest\'s built-in matchers; expect.extend may only add new names, once; custom equality testers, snapshot serializers, ' +
     'hand-made asymmetricMatch objects and file snapshots are unavailable (inline snapshots work); never spy on the built-ins ' +
     'equality reads (Object.is, Object.keys, Array.prototype methods and the like). ' +
-    'Read project Vite/Vitest configuration as data with node:fs, never import/evaluate its build-tool entrypoint in the restricted test thread. Revise the suite.';
+    'Read project Vite/Vitest configuration as data with node:fs, never import/evaluate its build-tool entrypoint in the restricted test thread. ' +
+    'A node: specifier Node does not have never loads (fetch is a global, not a module). Revise the suite.';
+}
+
+const CHILD_PROCESS = new Set(['child_process', 'node:child_process']);
+
+/**
+ * Whether a suite loads `node:child_process` at run time without replacing
+ * it. The runner's Node permissions allow no child process
+ * (`src/tools/parentTests.ts`): the import loads, and every call into it
+ * throws `ERR_ACCESS_DENIED`. All six plans on record whose suite imported it
+ * spawned a build, a check or a server, and each was refused by its review, a
+ * model call (census of 588 production runs, 2026-12-08). An import is not a
+ * call, though: a suite may spy on the module, or assert that spawning is
+ * refused. So this is a heuristic a deliberate author may trip, refused once
+ * per planner and then left to the review as a host fact (`planSuitePrecheck`).
+ * A suite that mocks the module (`x.mock('node:child_process', …)`, `doMock`,
+ * the `import()` form) is not counted. Total: an unparsable source loads nothing.
+ */
+export function suiteLoadsChildProcess(source: string): boolean {
+  const file = ts.createSourceFile('atoma.acceptance.test.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  if (suiteParseErrors(file).length) return false;
+  let loaded = false, mocked = false;
+  const mockTargets = new Set<ts.Node>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+        (node.expression.name.text === 'mock' || node.expression.name.text === 'doMock')) {
+      const first = node.arguments[0];
+      const named = first && ts.isStringLiteralLike(first) ? first.text : first ? calledModuleSpecifier(first) : undefined;
+      if (named !== undefined && CHILD_PROCESS.has(named)) { mocked = true; if (first) mockTargets.add(first); }
+    }
+    const module = runtimeModuleSpecifier(node);
+    if (module && ts.isStringLiteralLike(module) && CHILD_PROCESS.has(module.text)) loaded = true;
+    const called = calledModuleSpecifier(node);
+    if (called !== undefined && CHILD_PROCESS.has(called) && !mockTargets.has(node)) loaded = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return loaded && !mocked;
 }
 
 /** One syntax error of a suite source: where TypeScript's parser stopped and why. */
@@ -671,6 +731,20 @@ export function planSuitePrecheck(
       findings.push(`Acceptance suite ${label} imports ${fresh.join(', ')}, ${fresh.length === 1 ? 'a test file' : 'test files'}: ` +
         'its assertions would be the child\'s. Write the assertions in the suite itself and import only the modules it tests.');
       for (const specifier of fresh) told.add(`suite-test-import|${planner}|${specifier}`);
+    }
+    if (suiteLoadsChildProcess(source)) {
+      const key = `suite-child-process|${planner}`;
+      if (!memo.has(key)) {
+        findings.push(`Acceptance suite ${label} imports node:child_process. The parent-owned runner allows no child process: every call into it ` +
+          '(spawn, exec, execSync, fork and the like) throws ERR_ACCESS_DENIED there, whatever the child built. A command (a build, a check, a server) ' +
+          'is run by the subtask itself with run_shell or record_probe and judged from its result, never from its suite; a suite may start an HTTP ' +
+          'server in its own process by importing the module that creates it. Remove the import, or keep it only where the suite mocks or spies on ' +
+          'the module (vi.mock(\'node:child_process\', …)) or asserts that spawning is refused.');
+        told.add(key);
+      } else {
+        facts.push(`HOST FACT: Acceptance suite ${label} imports node:child_process. The planner was told once and kept it: every call into it throws ` +
+          'ERR_ACCESS_DENIED in the parent-owned runner. Approve only if the suite never starts a command through it (it spies on it or asserts the refusal).');
+      }
     }
     const kept = tests.filter(specifier => !fresh.includes(specifier));
     if (kept.length) {

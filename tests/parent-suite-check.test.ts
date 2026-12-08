@@ -6,7 +6,7 @@ import { L3Atom, ROOT_PLAN_ATTEMPTS } from '../src/atoms/L3Atom.js';
 import { L2Atom } from '../src/atoms/L2Atom.js';
 import { l3StrategySchema, parsePlanPair } from '../src/atoms/json.js';
 import { enforceParsedDelegationReview, planSuites } from '../src/atoms/delegationReview.js';
-import { parentSuiteRefusal, parentSuiteRegexFindings, parentSuiteUnsupported, suiteRegexPrecheck } from '../src/atoms/parentSuiteCheck.js';
+import { parentSuiteRefusal, parentSuiteRegexFindings, parentSuiteUnsupported, planSuitePrecheck, suiteLoadsChildProcess, suiteRegexPrecheck } from '../src/atoms/parentSuiteCheck.js';
 import { VITEST_BUILTIN_MATCHERS, type DelegationReview } from '../src/contracts/parentTests.js';
 import type { Plan, Result } from '../src/core/types.js';
 import { makeCtx } from './helpers.js';
@@ -64,6 +64,27 @@ describe('parentSuiteUnsupported', () => {
     ['a spy on a computed key of a watched owner', 'vi.spyOn(Reflect, name);', 'vi.spyOn(Reflect, …)'],
   ])('refuses %s', (_name, body, refused) => {
     expect(parentSuiteUnsupported(`${HEAD}\n${body}`)).toContain(refused);
+  });
+
+  // Census of 588 production runs, 2026-12-08: two plans imported `node:fetch`,
+  // both refused by their review. Node has no such module, so the suite never loads.
+  it('refuses a node: specifier Node does not have, every time, and admits the ones it has', () => {
+    const source = "import fetch from 'node:fetch';\ntest('x', async () => { await fetch('http://127.0.0.1:1'); });";
+    expect(parentSuiteUnsupported(source)).toEqual(['import "node:fetch" (Node has no such module)']);
+    expect(parentSuiteRefusal('on subtask 0', source)).toContain('fetch is a global, not a module');
+    expect(parentSuiteUnsupported("const quic = await import('node:quic');")).toEqual(['import "node:quic" (Node has no such module)']);
+    expect(parentSuiteUnsupported(lines(
+      "import { readFileSync } from 'node:fs';",
+      "import { readFile } from 'node:fs/promises';",
+      "import { createServer } from 'node:http';",
+      "import { test as nodeTest } from 'node:test';",
+      "import { spawn } from 'node:child_process';",
+      "import type { Fetch } from 'node:fetch';",
+      "const { setTimeout: wait } = await import('node:timers/promises');",
+      "const text = \"import x from 'node:fetch'\";",
+    ))).toEqual([]);
+    // Bounded: a long specifier does not make a long refusal.
+    expect(parentSuiteUnsupported(`import x from 'node:${'a'.repeat(5_000)}';`)[0]!.length).toBeLessThan(200);
   });
 
   it('admits inline snapshots, new matcher names, and spies the guard does not watch', () => {
@@ -430,5 +451,69 @@ describe('regular expressions a suite cannot mean', () => {
       expect(ctx.llm.calls).toHaveLength(1);
       expect(ctx.llm.calls[0]!.userContent).toContain('HOST FACT: Acceptance suite on subtask 0, line 4');
     });
+  });
+});
+
+/**
+ * Census of 588 production runs, 2026-12-08: six plans had a suite that
+ * imported child_process to spawn a build, a check or a server, and each was
+ * refused by its review, a model call of about 45 s on the critical path. The
+ * runner allows no child process. An import is not a call, so the precheck
+ * refuses once per planner and then leaves a kept import to the review.
+ */
+describe('a suite that loads child_process', () => {
+  const SPAWNS = "import { execSync } from 'child_process';\ntest('check', () => { execSync('npm run check'); });";
+
+  it.each([
+    [SPAWNS],
+    ["import { spawn } from 'node:child_process';\ntest('server', () => { spawn('node', ['test-server.mjs']); });"],
+    ["import * as cp from 'node:child_process';\ntest('build', () => { cp.execFileSync('npm', ['run', 'build']); });"],
+    ["test('build', async () => { const { execSync } = await import('node:child_process'); execSync('npm run build'); });"],
+    ["export { spawn } from 'node:child_process';"],
+  ])('is seen: %s', source => {
+    expect(suiteLoadsChildProcess(source)).toBe(true);
+  });
+
+  it.each([
+    ['a string mock', "vi.mock('node:child_process', () => ({ execSync: vi.fn() }));\nimport { execSync } from 'node:child_process';"],
+    ['a mock of the bare name beside a node: import', "vi.mock('child_process');\nimport { execSync } from 'node:child_process';"],
+    ['the import() mock form', "vi.mock(import('node:child_process'), () => ({ execSync: vi.fn() }));\nimport { execSync } from 'node:child_process';"],
+    ['doMock', "vi.doMock('node:child_process', () => ({}));\nconst cp = await import('node:child_process');"],
+    ['vi under another name', "import { vi as v } from 'vitest';\nv.mock('node:child_process');\nimport { spawn } from 'node:child_process';"],
+    ['a type import', "import type { ChildProcess } from 'node:child_process';\nimport { type SpawnOptions } from 'child_process';"],
+    ['an application module of that name', "import { run } from './child_process.ts';"],
+    ['text and comments', "// import { execSync } from 'child_process'\nconst text = \"import { spawn } from 'node:child_process'\";"],
+    ['a local function named require', "function require(name: string) { return name; } require('child_process');"],
+    ['a source that does not parse', "import { execSync } from 'child_process';\ntest('x', () => {"],
+    ['no import at all', "import { test, expect } from 'vitest';\ntest('adds', () => { expect(1 + 1).toBe(2); });"],
+  ])('is not seen: %s', (_name, source) => {
+    expect(suiteLoadsChildProcess(source)).toBe(false);
+  });
+
+  it('refuses the plan once per planner before any review, then hands a kept import to the review as a host fact', () => {
+    const memo = new Set<string>();
+    const suites = [{ label: 'on subtask 2', source: SPAWNS }];
+    const first = planSuitePrecheck(suites, memo, 'cell:SieveElement');
+    expect(first.refusal).toContain('Acceptance suite on subtask 2 imports node:child_process');
+    expect(first.refusal).toContain('throws ERR_ACCESS_DENIED');
+    expect(first.refusal).toContain('run by the subtask itself with run_shell or record_probe');
+    expect(first.refusal).toContain("vi.mock('node:child_process'");
+    expect(first.facts).toEqual([]);
+    // Kept: the planner was told; the review decides, with the fact in hand.
+    const second = planSuitePrecheck(suites, memo, 'cell:SieveElement');
+    expect(second.refusal).toBeUndefined();
+    expect(second.facts).toEqual([expect.stringContaining('HOST FACT: Acceptance suite on subtask 2 imports node:child_process. The planner was told once and kept it')]);
+    // Another planner is told in its turn.
+    expect(planSuitePrecheck(suites, memo, 'cell:Gamete').refusal).toContain('imports node:child_process');
+    // A suite that asserts the refusal, as Atoma's own runner test does, is refused once and then honoured.
+    const asserts = [{ label: 'on subtask 0', source: "import { spawnSync } from 'node:child_process';\ntest('denied', () => { expect(() => spawnSync('node')).toThrow(); });" }];
+    const owner = new Set<string>();
+    expect(planSuitePrecheck(asserts, owner, 'root:Meristem').refusal).toBeDefined();
+    expect(planSuitePrecheck(asserts, owner, 'root:Meristem').refusal).toBeUndefined();
+  });
+
+  it('is not part of the every-time refusal a resumed approval is checked against', () => {
+    expect(parentSuiteUnsupported(SPAWNS)).toEqual([]);
+    expect(parentSuiteRefusal('on subtask 2', SPAWNS)).toBeUndefined();
   });
 });
