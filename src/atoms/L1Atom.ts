@@ -45,6 +45,13 @@ export const FIRST_EXECUTION_EFFORT = 'low' as const;
  * ([measurement](../../records/measurements/first-plan-effort-2026-12-06.md)).
  */
 export const FIRST_PLAN_EFFORT = 'low' as const;
+/**
+ * What a plan asked AGAIN names there, after the reviewer refused a plan of
+ * the task or an execution of it was refused: at the transport's own `high`
+ * these calls took longer than every first plan of their runs together
+ * ([measurement](../../records/measurements/replan-effort-2026-12-08.md)).
+ */
+export const RETRY_PLAN_EFFORT = 'medium' as const;
 
 /** No root pass has judged this task yet. A delegated molecule reads the count on the original task only: `delegatedTaskContext` withholds it from a child's own inputs. */
 function beforeRootJudgement(task: Task): boolean {
@@ -493,12 +500,14 @@ export class L1Atom extends Atom {
     // A FIRST plan of tool work names its effort for the transport that would
     // otherwise reason at its own `high` (the Claude CLI, alone in reading
     // `uncappedEffort`). A plan asked again after the reviewer refused one
-    // (`context.base`), after a refused execution, or in a root remediation
-    // pass keeps that transport's default, like the execution below. A
-    // reasoning task's plan is not covered: none was measured.
-    const firstPlan = task.executionMode !== 'reasoning' && context?.base === undefined && previous === null && beforeRootJudgement(task);
-    const planParams: GenerationParams = firstPlan && this.params.effort === undefined && this.params.uncappedEffort === undefined
-      ? { ...this.params, uncappedEffort: FIRST_PLAN_EFFORT } : this.params;
+    // (`context.base`) or after a refused execution names `RETRY_PLAN_EFFORT`.
+    // A plan in a root remediation pass keeps that transport's default, like
+    // the execution below, and so does a reasoning task's plan: neither was
+    // measured.
+    const measured = task.executionMode !== 'reasoning' && beforeRootJudgement(task);
+    const firstPlan = context?.base === undefined && previous === null;
+    const planParams: GenerationParams = measured && this.params.effort === undefined && this.params.uncappedEffort === undefined
+      ? { ...this.params, uncappedEffort: firstPlan ? FIRST_PLAN_EFFORT : RETRY_PLAN_EFFORT } : this.params;
     // Plan is pure reasoning — don't pass the executor here or the LLM may
     // perform the work during planning and return prose instead of a plan JSON.
     const resp = await ctx.llm.complete(

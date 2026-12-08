@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type Anthropic from '@anthropic-ai/sdk';
-import { FIRST_EXECUTION_EFFORT, FIRST_PLAN_EFFORT, L1Atom } from '../src/atoms/L1Atom.js';
+import { FIRST_EXECUTION_EFFORT, FIRST_PLAN_EFFORT, L1Atom, RETRY_PLAN_EFFORT } from '../src/atoms/L1Atom.js';
 import { planBase } from '../src/core/atom.js';
 import { jevOutcomeReport } from '../src/atoms/jevOutcomes.js';
 import { forkBranch } from '../src/core/branchCtx.js';
@@ -228,12 +228,24 @@ describe('L1 plan effort', () => {
     }
   });
 
-  it('keeps the transport default once a plan or an execution of the task was refused, and in a remediation pass', async () => {
+  it('names the retry effort once a plan or an execution of the task was refused, and keeps the transport default in a remediation pass', async () => {
     // The supervision loop hands back the plan its reviewer refused.
     const refused = makeCtx();
     refused.llm.enqueue(planReply);
     await molecule().plan({ description: 'Fix the chart labels.' }, refused, [], { base: planBase(makePlan()) });
-    expect(refused.llm.calls[0]!.params).toEqual({});
+    expect(refused.llm.calls[0]!.params).toEqual({ uncappedEffort: RETRY_PLAN_EFFORT });
+    expect(RETRY_PLAN_EFFORT).toBe('medium');
+    // Never beside an effort the type pinned, nor on a reasoning task.
+    for (const pinned of [{ effort: 'high' }, { uncappedEffort: 'low' }]) {
+      const pinnedCtx = makeCtx();
+      pinnedCtx.llm.enqueue(planReply);
+      await molecule(pinned).plan({ description: 'Fix the chart labels.' }, pinnedCtx, [], { base: planBase(makePlan()) });
+      expect(pinnedCtx.llm.calls[0]!.params).toEqual(pinned);
+    }
+    const reasoning = makeCtx();
+    reasoning.llm.enqueue(planReply);
+    await molecule().plan({ description: 'Explain the trade-off.', executionMode: 'reasoning' }, reasoning, [], { base: planBase(makePlan()) });
+    expect(reasoning.llm.calls[0]!.params).toEqual({});
     // A plan asked after an execution of the same task reads that attempt.
     const retried = makeCtx();
     const atom = molecule();
@@ -242,7 +254,7 @@ describe('L1 plan effort', () => {
     await atom.execute({ description: 'Replay the recorded probes.' }, makePlan(), retried);
     await atom.plan({ description: 'Replay the recorded probes.' }, retried);
     expect(retried.llm.calls[1]!.userContent).toContain('== YOUR PREVIOUS ATTEMPT AT THIS TASK ==');
-    expect(retried.llm.calls[1]!.params).toEqual({});
+    expect(retried.llm.calls[1]!.params).toEqual({ uncappedEffort: RETRY_PLAN_EFFORT });
     for (const task of [
       { description: 'Repair what the root refused.', inputs: { rootAcceptanceAttempt: 1 } },
       { description: 'Repair the chart.', originalTask: { description: 'Fix two defects.', inputs: { rootAcceptanceAttempt: 1 } } },
@@ -251,6 +263,11 @@ describe('L1 plan effort', () => {
       remediation.llm.enqueue(planReply);
       await molecule().plan(task, remediation);
       expect(remediation.llm.calls[0]!.params).toEqual({});
+      // A refused plan inside a remediation pass stays at the default too.
+      const again = makeCtx();
+      again.llm.enqueue(planReply);
+      await molecule().plan(task, again, [], { base: planBase(makePlan()) });
+      expect(again.llm.calls[0]!.params).toEqual({});
     }
   });
 
