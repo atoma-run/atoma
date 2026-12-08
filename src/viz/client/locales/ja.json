@@ -2634,7 +2634,7 @@
   "compute.app.update.installing": "インストールして再起動しています…",
   "compute.app.update.error": "アップデートを完了できませんでした",
   "compute.app.update.errorBody": "Atoma Computeは作業を強制停止していません。接続とDockerを確認してから、再試行してください。新しいrunが一時停止されている場合は、アクティビティで有効にできます。",
-  "compute.app.update.unsupported": "",
+  "compute.app.update.unsupported": "プレビュービルドは手動で更新します。アプリ内インストールは署名付きリリースで利用できます。",
   "compute.app.update.manual": "ダウンロードを開く",
   "preview.error.computeUnavailable": "この結果を生成したコンピューターでAtoma Computeに再接続してから、プレビューを再試行してください。",
   "preview.error.modeChanged": "共有プレビューがアプリケーションとターミナルの間で切り替わりました。使用する方をもう一度開いてください。",
@@ -2891,5 +2891,9 @@
   "runs.filters.active": "フィルター（{{count}}）",
   "runs.filters.kind": "イベントの種類",
   "runs.filters.role": "ロール",
-  "settings.mcpServers.chooseProject": "プロジェクトを選択"
+  "settings.mcpServers.chooseProject": "プロジェクトを選択",
+  "compute.app.update.manualBody": "現在のバージョンは{{installed}}です。新しいバージョンをダウンロードし、現在のバージョンに上書きインストールしてください。アカウントと設定は保持されます。",
+  "compute.app.update.installed": "インストール済みバージョン：{{version}}",
+  "compute.app.update.latest": "利用可能なバージョン：{{version}}",
+  "compute.app.update.checkFailed": "最新バージョンを確認できませんでした。接続を確認してから、再試行してください。"
 }

@@ -2634,7 +2634,7 @@
   "compute.app.update.installing": "انسٹال کر کے دوبارہ شروع کیا جا رہا ہے…",
   "compute.app.update.error": "اپ ڈیٹ مکمل نہیں ہو سکی",
   "compute.app.update.errorBody": "Atoma Compute نے کسی کام کو زبردستی نہیں روکا۔ اپنا کنکشن اور Docker چیک کریں، پھر دوبارہ کوشش کریں۔ اگر نئے run موقوف کیے گئے تھے تو آپ انہیں سرگرمی میں فعال کر سکتے ہیں۔",
-  "compute.app.update.unsupported": "",
+  "compute.app.update.unsupported": "پری ویو بلڈز کو دستی طور پر اپ ڈیٹ کیا جاتا ہے۔ اِن ایپ انسٹالیشن دستخط شدہ ریلیزز کے ساتھ دستیاب ہے۔",
   "compute.app.update.manual": "ڈاؤن لوڈز کھولیں",
   "preview.error.computeUnavailable": "جس کمپیوٹر پر یہ نتیجہ تیار کیا گیا تھا، اس پر Atoma Compute کو دوبارہ منسلک کریں، پھر پیش منظر کی دوبارہ کوشش کریں۔",
   "preview.error.modeChanged": "مشترکہ پیش منظر ایپلیکیشن اور ٹرمینل کے درمیان تبدیل ہو گیا۔ آپ جسے استعمال کرنا چاہتے ہیں، اسے دوبارہ کھولیں۔",
@@ -2891,5 +2891,9 @@
   "runs.filters.active": "فلٹرز ({{count}})",
   "runs.filters.kind": "ایونٹ کی قسم",
   "runs.filters.role": "کردار",
-  "settings.mcpServers.chooseProject": "ایک پروجیکٹ منتخب کریں"
+  "settings.mcpServers.chooseProject": "ایک پروجیکٹ منتخب کریں",
+  "compute.app.update.manualBody": "آپ کے پاس {{installed}} ہے۔ نیا ورژن ڈاؤن لوڈ کریں اور اسے موجودہ ورژن کے اوپر انسٹال کریں۔ آپ کا اکاؤنٹ اور ترتیبات محفوظ رہیں گی۔",
+  "compute.app.update.installed": "انسٹال شدہ ورژن: {{version}}",
+  "compute.app.update.latest": "دستیاب ورژن: {{version}}",
+  "compute.app.update.checkFailed": "تازہ ترین ورژن کی جانچ نہیں ہو سکی۔ اپنا کنکشن چیک کریں، پھر دوبارہ کوشش کریں۔"
 }

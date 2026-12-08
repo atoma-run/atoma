@@ -2634,7 +2634,7 @@
   "compute.app.update.installing": "جارٍ التثبيت وإعادة التشغيل…",
   "compute.app.update.error": "تعذّر إكمال التحديث",
   "compute.app.update.errorBody": "لم يُجبر Atoma Compute أي عمل على التوقف. تحقق من اتصالك ومن Docker، ثم أعد المحاولة. إذا كانت عمليات run الجديدة متوقفة مؤقتًا، فيمكنك تمكينها من قسم «النشاط».",
-  "compute.app.update.unsupported": "",
+  "compute.app.update.unsupported": "تُحدَّث إصدارات المعاينة يدويًا. يتوفر التثبيت من داخل التطبيق مع الإصدارات الموقَّعة.",
   "compute.app.update.manual": "فتح التنزيلات",
   "preview.error.computeUnavailable": "أعد توصيل Atoma Compute على الكمبيوتر الذي أنشأ هذه النتيجة، ثم أعد محاولة المعاينة.",
   "preview.error.modeChanged": "تغيّرت المعاينة المشتركة بين التطبيق والطرفية. افتح المعاينة التي تريدها مجددًا.",
@@ -2891,5 +2891,9 @@
   "runs.filters.active": "عوامل التصفية: {{count}}",
   "runs.filters.kind": "نوع الحدث",
   "runs.filters.role": "الدور",
-  "settings.mcpServers.chooseProject": "اختر مشروعًا"
+  "settings.mcpServers.chooseProject": "اختر مشروعًا",
+  "compute.app.update.manualBody": "لديك الإصدار {{installed}}. نزّل الإصدار الجديد وثبّته محل هذا الإصدار. سيُحتفظ بحسابك وإعداداتك.",
+  "compute.app.update.installed": "الإصدار المثبّت: {{version}}",
+  "compute.app.update.latest": "الإصدار المتاح: {{version}}",
+  "compute.app.update.checkFailed": "تعذّر التحقق من أحدث إصدار. تحقق من اتصالك، ثم أعد المحاولة."
 }

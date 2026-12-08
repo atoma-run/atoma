@@ -2634,7 +2634,7 @@
   "compute.app.update.installing": "Installation et redémarrage…",
   "compute.app.update.error": "La mise à jour n’a pas pu être effectuée",
   "compute.app.update.errorBody": "Atoma Compute n’a forcé l’arrêt d’aucun travail. Vérifie ta connexion et Docker, puis réessaie. Si les nouveaux runs ont été suspendus, tu peux les réactiver dans Activité.",
-  "compute.app.update.unsupported": "",
+  "compute.app.update.unsupported": "Les versions préliminaires se mettent à jour manuellement. L’installation dans l’application est disponible avec les versions signées.",
   "compute.app.update.manual": "Ouvrir les téléchargements",
   "preview.error.computeUnavailable": "Reconnecte Atoma Compute sur l’ordinateur qui a généré ce résultat, puis réessaie l’aperçu.",
   "preview.error.modeChanged": "L’aperçu partagé a changé entre l’application et le terminal. Rouvre celui que tu veux.",
@@ -2891,5 +2891,9 @@
   "runs.filters.active": "Filtres ({{count}})",
   "runs.filters.kind": "Type d’événement",
   "runs.filters.role": "Rôle",
-  "settings.mcpServers.chooseProject": "Choisir un projet"
+  "settings.mcpServers.chooseProject": "Choisir un projet",
+  "compute.app.update.manualBody": "Tu as la version {{installed}}. Télécharge la nouvelle version et installe-la par-dessus celle-ci. Ton compte et tes réglages sont conservés.",
+  "compute.app.update.installed": "Version installée : {{version}}",
+  "compute.app.update.latest": "Version disponible : {{version}}",
+  "compute.app.update.checkFailed": "Impossible de vérifier la dernière version. Vérifie ta connexion, puis réessaie."
 }

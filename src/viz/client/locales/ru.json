@@ -2634,7 +2634,7 @@
   "compute.app.update.installing": "Установка и перезапуск…",
   "compute.app.update.error": "Не удалось завершить обновление",
   "compute.app.update.errorBody": "Atoma Compute не останавливала работу принудительно. Проверьте подключение и Docker, затем повторите попытку. Если новые run были приостановлены, их можно включить в разделе «Активность».",
-  "compute.app.update.unsupported": "",
+  "compute.app.update.unsupported": "Предварительные сборки обновляются вручную. Установка из приложения доступна для подписанных релизов.",
   "compute.app.update.manual": "Открыть загрузки",
   "preview.error.computeUnavailable": "Повторно подключите Atoma Compute на компьютере, где был создан этот результат, и повторите предпросмотр.",
   "preview.error.modeChanged": "Общий предпросмотр переключился между приложением и терминалом. Снова откройте нужный вариант.",
@@ -2891,5 +2891,9 @@
   "runs.filters.active": "Фильтры ({{count}})",
   "runs.filters.kind": "Тип события",
   "runs.filters.role": "Роль",
-  "settings.mcpServers.chooseProject": "Выберите проект"
+  "settings.mcpServers.chooseProject": "Выберите проект",
+  "compute.app.update.manualBody": "У вас установлена версия {{installed}}. Скачайте новую версию и установите её поверх текущей. Ваша учётная запись и настройки сохранятся.",
+  "compute.app.update.installed": "Установленная версия: {{version}}",
+  "compute.app.update.latest": "Доступная версия: {{version}}",
+  "compute.app.update.checkFailed": "Не удалось проверить последнюю версию. Проверьте подключение и повторите попытку."
 }

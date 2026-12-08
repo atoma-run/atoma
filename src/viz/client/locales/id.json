@@ -2634,7 +2634,7 @@
   "compute.app.update.installing": "Menginstal dan memulai ulang…",
   "compute.app.update.error": "Pembaruan tidak dapat diselesaikan",
   "compute.app.update.errorBody": "Atoma Compute tidak memaksa pekerjaan apa pun untuk berhenti. Periksa koneksi dan Docker Anda, lalu coba lagi. Jika run baru dijeda, Anda dapat mengaktifkannya di Aktivitas.",
-  "compute.app.update.unsupported": "",
+  "compute.app.update.unsupported": "Build pratinjau diperbarui secara manual. Instalasi dalam aplikasi tersedia pada rilis bertanda tangan.",
   "compute.app.update.manual": "Buka unduhan",
   "preview.error.computeUnavailable": "Hubungkan kembali Atoma Compute di komputer yang membuat hasil ini, lalu coba lagi pratinjaunya.",
   "preview.error.modeChanged": "Pratinjau bersama beralih antara aplikasi dan terminal. Buka kembali yang Anda inginkan.",
@@ -2891,5 +2891,9 @@
   "runs.filters.active": "Filter ({{count}})",
   "runs.filters.kind": "Jenis peristiwa",
   "runs.filters.role": "Peran",
-  "settings.mcpServers.chooseProject": "Pilih proyek"
+  "settings.mcpServers.chooseProject": "Pilih proyek",
+  "compute.app.update.manualBody": "Anda menggunakan {{installed}}. Unduh versi baru dan instal di atas versi ini. Akun dan pengaturan Anda tetap tersimpan.",
+  "compute.app.update.installed": "Versi terinstal: {{version}}",
+  "compute.app.update.latest": "Versi tersedia: {{version}}",
+  "compute.app.update.checkFailed": "Versi terbaru tidak dapat diperiksa. Periksa koneksi Anda, lalu coba lagi."
 }
