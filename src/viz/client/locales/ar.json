@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "لديك الإصدار {{installed}}. نزّل الإصدار الجديد وثبّته محل هذا الإصدار. سيُحتفظ بحسابك وإعداداتك.",
   "compute.app.update.installed": "الإصدار المثبّت: {{version}}",
   "compute.app.update.latest": "الإصدار المتاح: {{version}}",
-  "compute.app.update.checkFailed": "تعذّر التحقق من أحدث إصدار. تحقق من اتصالك، ثم أعد المحاولة."
+  "compute.app.update.checkFailed": "تعذّر التحقق من أحدث إصدار. تحقق من اتصالك، ثم أعد المحاولة.",
+  "projects.runWaiting.compute.disconnected": "في انتظار حاسوبه: Atoma Compute غير متصل عليه. يبدأ run تلقائيًا بمجرد فتحه واتصاله.",
+  "projects.runWaiting.compute.not-accepting": "في انتظار حاسوبه: Atoma Compute متوقف مؤقتًا عليه. يبدأ run تلقائيًا بمجرد أن يقبل العمل مجددًا.",
+  "projects.runWaiting.compute.busy": "في انتظار حاسوبه الذي ينفّذ run آخر. يبدأ run الحالي تلقائيًا عند انتهاء الآخر.",
+  "projects.runWaiting.compute.access-unavailable": "في انتظار حاسوب سُحب حق الوصول إليه. ألغِ run الحالي واختر حاسوبًا آخر في إعدادات المشروع."
 }

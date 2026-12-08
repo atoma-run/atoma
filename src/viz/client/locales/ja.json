@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "現在のバージョンは{{installed}}です。新しいバージョンをダウンロードし、現在のバージョンに上書きインストールしてください。アカウントと設定は保持されます。",
   "compute.app.update.installed": "インストール済みバージョン：{{version}}",
   "compute.app.update.latest": "利用可能なバージョン：{{version}}",
-  "compute.app.update.checkFailed": "最新バージョンを確認できませんでした。接続を確認してから、再試行してください。"
+  "compute.app.update.checkFailed": "最新バージョンを確認できませんでした。接続を確認してから、再試行してください。",
+  "projects.runWaiting.compute.disconnected": "コンピューターを待機中：そのコンピューターではAtoma Computeが接続されていません。開いて接続されると、runは自動的に開始します。",
+  "projects.runWaiting.compute.not-accepting": "コンピューターを待機中：そのコンピューターではAtoma Computeが一時停止しています。再び処理を受け付けると、runは自動的に開始します。",
+  "projects.runWaiting.compute.busy": "別のrunを実行中のコンピューターを待機しています。そのrunが終了すると、このrunは自動的に開始します。",
+  "projects.runWaiting.compute.access-unavailable": "アクセス権が取り消されたコンピューターを待機しています。このrunをキャンセルし、プロジェクト設定で別のコンピューターを選択してください。"
 }

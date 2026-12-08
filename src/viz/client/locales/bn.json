@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "আপনার কাছে {{installed}} আছে। নতুন সংস্করণটি ডাউনলোড করে বর্তমানটির ওপর ইনস্টল করুন। আপনার অ্যাকাউন্ট ও সেটিংস অক্ষত থাকবে।",
   "compute.app.update.installed": "ইনস্টল করা সংস্করণ: {{version}}",
   "compute.app.update.latest": "উপলভ্য সংস্করণ: {{version}}",
-  "compute.app.update.checkFailed": "সর্বশেষ সংস্করণ পরীক্ষা করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
+  "compute.app.update.checkFailed": "সর্বশেষ সংস্করণ পরীক্ষা করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+  "projects.runWaiting.compute.disconnected": "এর কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে: সেখানে Atoma Compute সংযুক্ত নেই। এটি খোলা ও সংযুক্ত হলে run নিজে থেকেই শুরু হবে।",
+  "projects.runWaiting.compute.not-accepting": "এর কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে: সেখানে Atoma Compute বিরত আছে। এটি আবার কাজ গ্রহণ করলে run নিজে থেকেই শুরু হবে।",
+  "projects.runWaiting.compute.busy": "এর কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে, যা অন্য একটি run চালাচ্ছে। সেটি শেষ হলে এই run নিজে থেকেই শুরু হবে।",
+  "projects.runWaiting.compute.access-unavailable": "এমন একটি কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে, যার প্রবেশাধিকার প্রত্যাহার করা হয়েছে। এই run বাতিল করুন এবং প্রজেক্ট সেটিংসে অন্য একটি কম্পিউটার বেছে নিন।"
 }

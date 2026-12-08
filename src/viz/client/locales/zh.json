@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "当前版本为{{installed}}。请下载新版本并覆盖安装。你的账户和设置将会保留。",
   "compute.app.update.installed": "已安装版本：{{version}}",
   "compute.app.update.latest": "可用版本：{{version}}",
-  "compute.app.update.checkFailed": "无法检查最新版本。请检查网络连接，然后重试。"
+  "compute.app.update.checkFailed": "无法检查最新版本。请检查网络连接，然后重试。",
+  "projects.runWaiting.compute.disconnected": "正在等待其电脑：该电脑上的 Atoma Compute 未连接。打开并连接后，run 将自动开始。",
+  "projects.runWaiting.compute.not-accepting": "正在等待其电脑：该电脑上的 Atoma Compute 已暂停。再次接受工作后，run 将自动开始。",
+  "projects.runWaiting.compute.busy": "正在等待其电脑，该电脑正在执行另一个 run。另一个 run 结束后，此 run 将自动开始。",
+  "projects.runWaiting.compute.access-unavailable": "正在等待一台访问权限已被撤销的电脑。请取消此 run，并在项目设置中选择另一台电脑。"
 }

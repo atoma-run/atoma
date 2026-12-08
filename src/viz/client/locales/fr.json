@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "Tu as la version {{installed}}. Télécharge la nouvelle version et installe-la par-dessus celle-ci. Ton compte et tes réglages sont conservés.",
   "compute.app.update.installed": "Version installée : {{version}}",
   "compute.app.update.latest": "Version disponible : {{version}}",
-  "compute.app.update.checkFailed": "Impossible de vérifier la dernière version. Vérifie ta connexion, puis réessaie."
+  "compute.app.update.checkFailed": "Impossible de vérifier la dernière version. Vérifie ta connexion, puis réessaie.",
+  "projects.runWaiting.compute.disconnected": "En attente de son ordinateur : Atoma Compute n’y est pas connecté. Le run démarre automatiquement dès qu’il est ouvert et connecté.",
+  "projects.runWaiting.compute.not-accepting": "En attente de son ordinateur : Atoma Compute y est en pause. Le run démarre automatiquement dès qu’il accepte à nouveau du travail.",
+  "projects.runWaiting.compute.busy": "En attente de son ordinateur, qui exécute un autre run. Ce run démarre automatiquement lorsque l’autre se termine.",
+  "projects.runWaiting.compute.access-unavailable": "En attente d’un ordinateur dont l’accès a été retiré. Annule ce run et choisis un autre ordinateur dans les paramètres du projet."
 }

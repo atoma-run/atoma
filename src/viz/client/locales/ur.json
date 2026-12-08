@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "آپ کے پاس {{installed}} ہے۔ نیا ورژن ڈاؤن لوڈ کریں اور اسے موجودہ ورژن کے اوپر انسٹال کریں۔ آپ کا اکاؤنٹ اور ترتیبات محفوظ رہیں گی۔",
   "compute.app.update.installed": "انسٹال شدہ ورژن: {{version}}",
   "compute.app.update.latest": "دستیاب ورژن: {{version}}",
-  "compute.app.update.checkFailed": "تازہ ترین ورژن کی جانچ نہیں ہو سکی۔ اپنا کنکشن چیک کریں، پھر دوبارہ کوشش کریں۔"
+  "compute.app.update.checkFailed": "تازہ ترین ورژن کی جانچ نہیں ہو سکی۔ اپنا کنکشن چیک کریں، پھر دوبارہ کوشش کریں۔",
+  "projects.runWaiting.compute.disconnected": "اپنے کمپیوٹر کا انتظار ہے: وہاں Atoma Compute منسلک نہیں ہے۔ اس کے کھلنے اور منسلک ہونے پر run خود بخود شروع ہو جائے گا۔",
+  "projects.runWaiting.compute.not-accepting": "اپنے کمپیوٹر کا انتظار ہے: وہاں Atoma Compute موقوف ہے۔ جب یہ دوبارہ کام قبول کرنے لگے گا تو run خود بخود شروع ہو جائے گا۔",
+  "projects.runWaiting.compute.busy": "اپنے کمپیوٹر کا انتظار ہے، جو ایک اور run چلا رہا ہے۔ اس run کے ختم ہونے پر یہ run خود بخود شروع ہو جائے گا۔",
+  "projects.runWaiting.compute.access-unavailable": "ایسے کمپیوٹر کا انتظار ہے جس تک رسائی واپس لے لی گئی ہے۔ اس run کو منسوخ کریں اور پروجیکٹ کی ترتیبات میں کوئی دوسرا کمپیوٹر منتخب کریں۔"
 }

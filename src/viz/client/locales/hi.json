@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "आपके पास {{installed}} है। नया संस्करण डाउनलोड करें और इसे मौजूदा संस्करण के ऊपर इंस्टॉल करें। आपका खाता और सेटिंग्स सुरक्षित रहेंगी।",
   "compute.app.update.installed": "इंस्टॉल किया गया संस्करण: {{version}}",
   "compute.app.update.latest": "उपलब्ध संस्करण: {{version}}",
-  "compute.app.update.checkFailed": "नवीनतम संस्करण की जाँच नहीं की जा सकी। अपना कनेक्शन जाँचें, फिर दोबारा कोशिश करें।"
+  "compute.app.update.checkFailed": "नवीनतम संस्करण की जाँच नहीं की जा सकी। अपना कनेक्शन जाँचें, फिर दोबारा कोशिश करें।",
+  "projects.runWaiting.compute.disconnected": "इसके कंप्यूटर की प्रतीक्षा हो रही है: वहाँ Atoma Compute कनेक्ट नहीं है। Atoma Compute के खुलते और कनेक्ट होते ही run अपने-आप शुरू हो जाएगा।",
+  "projects.runWaiting.compute.not-accepting": "इसके कंप्यूटर की प्रतीक्षा हो रही है: वहाँ Atoma Compute पॉज़ है। उसके फिर से काम स्वीकार करते ही run अपने-आप शुरू हो जाएगा।",
+  "projects.runWaiting.compute.busy": "इसके कंप्यूटर की प्रतीक्षा हो रही है, जो एक अन्य run पूरा कर रहा है। वह run समाप्त होते ही यह run अपने-आप शुरू हो जाएगा।",
+  "projects.runWaiting.compute.access-unavailable": "ऐसे कंप्यूटर की प्रतीक्षा हो रही है जिसकी पहुँच वापस ले ली गई है। यह run रद्द करें और प्रोजेक्ट सेटिंग में कोई अन्य कंप्यूटर चुनें।"
 }

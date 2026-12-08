@@ -2895,5 +2895,9 @@
   "compute.app.update.manualBody": "У вас установлена версия {{installed}}. Скачайте новую версию и установите её поверх текущей. Ваша учётная запись и настройки сохранятся.",
   "compute.app.update.installed": "Установленная версия: {{version}}",
   "compute.app.update.latest": "Доступная версия: {{version}}",
-  "compute.app.update.checkFailed": "Не удалось проверить последнюю версию. Проверьте подключение и повторите попытку."
+  "compute.app.update.checkFailed": "Не удалось проверить последнюю версию. Проверьте подключение и повторите попытку.",
+  "projects.runWaiting.compute.disconnected": "Ожидание назначенного компьютера: Atoma Compute на нём не подключён. run запустится автоматически, когда Atoma Compute будет открыт и подключён.",
+  "projects.runWaiting.compute.not-accepting": "Ожидание назначенного компьютера: Atoma Compute на нём приостановлен. run запустится автоматически, когда Atoma Compute снова начнёт принимать задания.",
+  "projects.runWaiting.compute.busy": "Ожидание назначенного компьютера, на котором выполняется другой run. Этот run запустится автоматически после его завершения.",
+  "projects.runWaiting.compute.access-unavailable": "Ожидание компьютера, доступ к которому был отозван. Отмените этот run и выберите другой компьютер в настройках проекта."
 }
