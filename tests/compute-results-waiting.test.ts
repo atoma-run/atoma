@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthStore, type Viewer } from '../src/auth/store.js';
 import { COMPUTE_RESULTS_STALLED_MESSAGE, COMPUTE_RESULTS_WAITING_MESSAGE, COMPUTE_RUN_STOPPING_MESSAGE, COMPUTE_RUN_STOPPED_MESSAGE } from '../src/contracts/computeDevice.js';
+import { COMPUTE_QUEUED_WAIT_MESSAGES } from '../src/contracts/computeQueuedWait.js';
 import { computeProjectViewSchema } from '../src/contracts/computeProject.js';
 import { runProgressSchema, runReviewSchema } from '../src/contracts/clientExperience.js';
 import { closeStoreHandles } from '../src/core/stores.js';
@@ -27,6 +28,7 @@ import {
 } from '../src/projects/coordinator.js';
 import { ProjectHttpError, ProjectService } from '../src/projects/service.js';
 import { ProjectStateConflict, ProjectStore } from '../src/projects/store.js';
+import { PROJECT_RUN_WAITING_MESSAGE } from '../src/contracts/projects.js';
 import { notificationTray } from '../src/viz/push/tray.js';
 import { haystackTestEnvironment } from './helpers/haystack.js';
 
@@ -594,5 +596,77 @@ describe('a Compute run waiting for its computer to confirm it stopped', () => {
     const view = runProgressSchema.parse({ stage: 'a-later-stage', message: 'm', lastActivityAt: null, source: 'run',
       evidence: 'unavailable', criteria: [], criteriaTruncated: false, acceptanceApproved: null });
     expect(view.stage).toBe('unknown');
+  });
+});
+
+/**
+ * Run c2a237fd (2026-12-08) sat queued for 69 minutes reading "waiting for an
+ * available slot" while Atoma Compute was open but not connected on its
+ * computer. The server knew: the dispatcher skipped the run for that reason
+ * at every pass and told no reader.
+ */
+describe('a queued Compute run says what its computer is waiting for', () => {
+  function queuedRun(f: ReturnType<typeof fixture>) {
+    const runId = randomUUID(), paths = projectRunHostLayout(f.root, f.owner.orgId, f.project.projectId, runId);
+    return f.store.createProjectRun({ orgId: f.owner.orgId, principalId: f.owner.principalId, projectId: f.project.projectId,
+      request: { goal: 'Build the booking page', idempotencyKey: runId }, projectRunId: runId,
+      hostPaths: { workspacePath: paths.workspacePath, runsPath: paths.runsPath, logPath: paths.logPath } })!.run;
+  }
+  const update = (f: ReturnType<typeof fixture>, sql: string, ...values: unknown[]) => {
+    const db = new Database(f.dbPath);
+    db.prepare(sql).run(...values);
+    db.close();
+  };
+
+  it('names the cause on status, list and the polled task state, with no dispatcher in the process', () => {
+    const f = fixture(), coordinator = coordinatorFor(f), service = serviceFor(f, coordinator);
+    const run = queuedRun(f), other = queuedRun(f);
+    const status = () => service.projectRunStatus(f.member, f.project.projectId, run.projectRunId) as Record<string, unknown>;
+    const says = (reason: keyof typeof COMPUTE_QUEUED_WAIT_MESSAGES) => {
+      const message = COMPUTE_QUEUED_WAIT_MESSAGES[reason], read = status();
+      expect(read['computeWaiting']).toEqual({ reason });
+      expect(read['statusMessage']).toBe(message);
+      expect(runProgressSchema.parse(read['progress'])).toMatchObject({ stage: 'queued', message });
+      expect(service.projectRunState(f.member, f.project.projectId, run.projectRunId).progress.message).toBe(message);
+      const listed = (service.listProjectRuns(f.owner, f.project.projectId) as Array<Record<string, unknown>>)
+        .find(row => row['projectRunId'] === run.projectRunId)!;
+      expect(listed['computeWaiting']).toEqual({ reason });
+    };
+    try {
+      // No device row: the state is unknown, so the ordinary sentence stands.
+      expect(status()['computeWaiting']).toBeUndefined();
+      expect(status()['statusMessage']).toBe(PROJECT_RUN_WAITING_MESSAGE);
+      expect(service.projectReadiness(f.owner, f.project.projectId).execution).toMatchObject({ target: 'customer-device', state: 'unknown' });
+      connectDevice(f, false);
+      says('not-accepting');
+      update(f, 'UPDATE compute_devices SET accepting=1, lease_until=?', Date.now() - 1);
+      says('disconnected');
+      update(f, 'UPDATE compute_devices SET lease_until=?, session_id=NULL', Date.now() + 60_000);
+      says('disconnected');
+      update(f, "UPDATE compute_devices SET session_id=?, run_id=?, project_id=?, assignment_state='active'", randomUUID(), other.projectRunId, f.project.projectId);
+      says('busy');
+      // Its own slot, taken while the row is still queued, is not "another run".
+      update(f, 'UPDATE compute_devices SET run_id=?', run.projectRunId);
+      expect(status()['computeWaiting']).toBeUndefined();
+      update(f, 'UPDATE compute_devices SET run_id=NULL, project_id=NULL, assignment_state=NULL, revoked=1');
+      says('access-unavailable');
+      expect(service.projectReadiness(f.owner, f.project.projectId).execution).toMatchObject({ target: 'customer-device', state: 'access-unavailable', message: expect.stringContaining('Access was withdrawn') });
+      // Connected, accepting and free: nothing to say about the computer.
+      update(f, 'UPDATE compute_devices SET revoked=0');
+      expect(service.projectReadiness(f.owner, f.project.projectId).execution).toEqual({ target: 'customer-device', deviceId: expect.any(String), state: 'ready' });
+      expect(status()['computeWaiting']).toBeUndefined();
+      expect(runProgressSchema.parse(status()['progress']).message).toBe(PROJECT_RUN_WAITING_MESSAGE);
+    } finally { coordinator.stopQueue(); }
+  });
+
+  it('says nothing of the computer once the run started, or for a hosted run', () => {
+    const f = fixture(), coordinator = coordinatorFor(f);
+    const run = queuedRun(f);
+    try {
+      connectDevice(f, false);
+      expect(coordinator.computeQueuedWait(run)).toEqual({ reason: 'not-accepting' });
+      expect(coordinator.computeQueuedWait({ ...run, executionTarget: { kind: 'hosted' } })).toBeNull();
+      expect(coordinator.computeQueuedWait({ ...run, status: 'running' })).toBeNull();
+    } finally { coordinator.stopQueue(); }
   });
 });

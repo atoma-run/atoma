@@ -80,6 +80,13 @@ driver stop. "Get the results" answers `ComputeResultsNotYet` only for what pass
 and executor refusals keep their type. Journal `interrupted` (or `finalizing` once cancelled) reads stage
 `stopping`, never `finalizing` (run a4dcf853, 2026-10-26); with no dispatcher, `computeProgress` reads the journal, never `stopped`.
 
+A QUEUED Compute run says what its computer waits for (run c2a237fd, 2026-12-08: 69 minutes behind a
+disconnected app, read everywhere as "waiting for a slot"). `computeDeviceQueuedWait` reads the device row on
+any process: `access-unavailable`, `disconnected`, `busy` (another run's slot), `not-accepting`, null when it
+could take the run, undefined when unknown. Readers: run `computeWaiting` and `statusMessage`, the `queued`
+progress message and task line, the run card, and `execution` on project readiness before a start. A
+sentence, never an admission: version and resource refusals stay with `admission`, and read as the slot sentence.
+
 Legacy project targets remain hosted and run receipts are immutable. On gated
 hosts, only a current platform admin may start hosted work; other members must
 pair and explicitly select a granted device. The coordinator rechecks this before
@@ -146,8 +153,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
   organisation default > host `ATOMA_MODEL_L*`. ALL THREE TIERS MUST RESOLVE: there is no base transport,
   no `ATOMA_LLM` and no built-in default since 2026-09-07; a tier no level
   can honour refuses the run and names the two ways out (a Settings choice
-  whose vendor key the organisation saved, or a host pin beside its
-  credential).
+  whose vendor key the organisation saved, or a host pin beside its credential).
 - An `api:` selector is honoured when its vendor's credential is available to
   THIS run: the organisation's OWN key first, else the host's. One answer PER
   VENDOR, because a vendor's credential is one environment variable and every
@@ -204,8 +210,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
 - FALL-THROUGH IS PERMITTED WITHIN A PAYER; REFUSAL IS REQUIRED ACROSS PAYERS.
   A vendor you may not use THROWS, a credential nobody brought CONTINUES. A
   revoked authority is the first kind: falling through would change the payer
-  from a subscription to a billed credential with no event anywhere, which is
-  what finding 2.2 closed.
+  from a subscription to a billed credential with no event anywhere, which is what finding 2.2 closed.
 - A run is MIXED by design: `sub:` tiers spend the login, `api:` tiers keep
   their own credential, and the three-row `payers` ledger
   ([src/contracts](../contracts/AGENTS.md) `runPayers.ts`) names each. The
@@ -221,8 +226,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
   stored value is data; the two authority checks are what make it a transport.
 - Design and the owner's decisions:
   [records/designs/subscription-per-tier-design-2026-08-28.md](../../records/designs/subscription-per-tier-design-2026-08-28.md)
-  (its `host-subscription:` / `claude-cli:` spellings predate the selector
-  grammar of 2026-09-07).
+  (its `host-subscription:` / `claude-cli:` spellings predate the selector grammar of 2026-09-07).
 
 ## Per-tier personal subscriptions
 - `own:openai:<model>` and `own:anthropic:<alias>` are ACCOUNT-only selectors
@@ -276,8 +280,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
 - Such a reader must not WRITE here. A `running` row that outlived its process
   is repaired by `reconcileInterrupted` at the next boot, never by the
   observer that noticed it. `hasProjectTables` exists so a reader can ask
-  whether this store has a control plane without `ProjectStore.open`'s DDL
-  creating one.
+  whether this store has a control plane without `ProjectStore.open`'s DDL creating one.
 
 ## Run titles
 
@@ -309,8 +312,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
 - A new empty repository is created at PUBLICATION, not at project creation, so a
   project sits at `repository_status = 'pending'` until its first delivered
   run. Everything about the target is therefore validated late: create-project
-  checks only that the installation row is active and belongs to the viewer's
-  organisation.
+  checks only that the installation row is active and belongs to the viewer's organisation.
 - A failed repository creation is recorded ON THE PROJECT ROW (`failed` plus
   `repository_error`), not only on the publication. It used to stay `creating`
   with a NULL error, indistinguishable from a publish in flight sitting above a
@@ -329,8 +331,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
   `lower(owner)`/`lower(name)` under its own name; the COLUMNS keep the
   spelling the tenant typed, because that spelling is what `ensureRepository`
   asks GitHub to create. A store already holding such a pair cannot take that
-  index — and needs it most — so it keeps the binary one, is told which pair to
-  resolve, and still OPENS.
+  index — and needs it most — so it keeps the binary one, is told which pair to resolve, and still OPENS.
 - Creating a project is ONE `BEGIN IMMEDIATE` transaction: both identity checks
   and the INSERT. Two processes write this file (the route and the CLI), and
   outside a transaction the loser of that race met the index instead of the
@@ -376,8 +377,7 @@ it; `ATOMA_EGRESS_ALLOWLIST` replaces the host list. Both are host-only settings
   enumerate two of the three non-delivered values, so the ordinary
   `outcome: 'failed'` had its stats dropped — measured on a real tenant run:
   $1.10 over 41 calls, persisted as `stats_json = NULL`. `delivered` is the
-  only outcome that cannot ride a failure; the store refuses the remaining
-  contradictions itself.
+  only outcome that cannot ride a failure; the store refuses the remaining contradictions itself.
 
 ## Delivery, and the evidence it is decided from
 

@@ -1,4 +1,5 @@
 import { computeResultsWaitingSchema, type ComputeResultsWaiting } from '../../contracts/computeDevice.js';
+import { computeQueuedWaitSchema, type ComputeQueuedWait } from '../../contracts/computeQueuedWait.js';
 import type { VizProjectRun } from '../client/types.js';
 import type { AuthUiSnapshot } from './session-controller.js';
 
@@ -13,6 +14,22 @@ export function computeResultsWaiting(run: VizProjectRun): ComputeResultsWaiting
   const parsed = computeResultsWaitingSchema.safeParse(run.resultsWaiting);
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * The sentence a queued run shows: the ordinary slot sentence, or what its
+ * own computer is waiting for when the server stated it (`computeWaiting`).
+ * A reason this build does not know reads as the ordinary sentence.
+ */
+export function queuedRunMessageKey(run: VizProjectRun): string {
+  const parsed = computeQueuedWaitSchema.safeParse(run.computeWaiting);
+  return parsed.success ? QUEUED_WAIT_KEYS[parsed.data.reason] : 'projects.runWaiting';
+}
+const QUEUED_WAIT_KEYS: Record<ComputeQueuedWait['reason'], string> = {
+  disconnected: 'projects.runWaiting.compute.disconnected',
+  'not-accepting': 'projects.runWaiting.compute.not-accepting',
+  busy: 'projects.runWaiting.compute.busy',
+  'access-unavailable': 'projects.runWaiting.compute.access-unavailable',
+};
 
 /** The run picker's mark for finished work waiting for its results: waiting, not an alarm. */
 export const COMPUTE_RESULTS_WAITING_GLYPH = '◷';

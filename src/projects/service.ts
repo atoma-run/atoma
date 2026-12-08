@@ -9,7 +9,8 @@ import { projectContextReadSchema, projectContextUpdateSchema } from '../contrac
 import { ProjectContextConflict } from './context.js';
 import { ensureHostingSubdomain, type HostingSubdomainNamer } from './hostingSubdomain.js';
 import { PROJECT_RUN_WAITING_MESSAGE } from '../contracts/projects.js';
-import type { ComputeResultsWaiting, ComputeRunProgress } from '../contracts/computeDevice.js';
+import { type ComputeResultsWaiting, type ComputeRunProgress } from '../contracts/computeDevice.js';
+import { COMPUTE_QUEUED_WAIT_MESSAGES, COMPUTE_TARGET_WAIT_MESSAGES, type ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { artifactPageInputSchema, artifactReadInputSchema, pageCursorSchema, projectPageInputSchema, runPageInputSchema,
@@ -317,7 +318,10 @@ export class ProjectService {
     options: { readonly costBreakdown?: boolean; readonly liveLeases?: () => ReadonlySet<string> } = {}) {
     const clientAcceptance = this.store.getDeliveryAcceptance(run.orgId, run.projectRunId);
     const clientQuestion = this.coordinator.clientQuestion(run);
+    const computeWaiting = this.coordinator.computeQueuedWait(run);
     return { ...publicRun(run, publication, this.store.getRunPayers(run.orgId, run.projectRunId), options),
+      // A queued Compute run kept waiting by its own computer says so (host facts).
+      ...(computeWaiting ? { statusMessage: COMPUTE_QUEUED_WAIT_MESSAGES[computeWaiting.reason], computeWaiting } : {}),
       clientAcceptance, clientQuestion,
       awaitingClientAnswer: Boolean(clientQuestion && !clientQuestion.answer && this.coordinator.checkpointStatus(run)?.state === 'paused'),
       acceptedReferenceRunId: this.store.acceptedReference(run.orgId, run.projectId)?.projectRunId ?? null,
@@ -346,7 +350,8 @@ export class ProjectService {
    * already presented it.
    */
   private computeProgressOptions(run: ProjectRun, resultsWaiting: ComputeResultsWaiting | null,
-    presented?: ComputeRunProgress | null) {
+    presented?: ComputeRunProgress | null, queuedWait?: ComputeQueuedWait | null) {
+    if (run.status === 'queued') return { resultsWaiting, computeWaiting: queuedWait === undefined ? this.coordinator.computeQueuedWait(run) : queuedWait };
     if (run.status !== 'running' || run.executionTarget.kind !== 'customer-device') return { resultsWaiting };
     const computeProgress = presented === undefined ? this.coordinator.computeProgress(run) : presented;
     return { resultsWaiting, computeProgress,
@@ -531,7 +536,13 @@ export class ProjectService {
     const mcpServers = selection?.servers.map(({ id, key, name, host }) => ({
       key, name, host, enabledForProject: selection.enabled.includes(id),
     })) ?? null;
-    return { projectId, mcpServers, acceptedReferenceRunId: this.store.acceptedReference(orgId, projectId)?.projectRunId ?? null,
+    // Where a run of this project would execute, and what would keep it waiting there now (host facts).
+    const wait = project.executionTarget.kind === 'customer-device' ? this.coordinator.computeTargetWait(project.executionTarget.deviceId) : null;
+    const execution = project.executionTarget.kind !== 'customer-device' ? { target: 'hosted' as const }
+      : { target: 'customer-device' as const, deviceId: project.executionTarget.deviceId,
+        state: wait === undefined ? 'unknown' as const : wait?.reason ?? 'ready' as const,
+        ...(wait ? { message: COMPUTE_TARGET_WAIT_MESSAGES[wait.reason] } : {}) };
+    return { projectId, execution, mcpServers, acceptedReferenceRunId: this.store.acceptedReference(orgId, projectId)?.projectRunId ?? null,
       // The runs a new run may read (readRunIds) or start from (baseRunId), by the one rule both refuse with.
       selectableRuns: this.store.iterationRuns(orgId, projectId, SELECTABLE_RUNS, SELECTABLE_RUNS_SCAN).map(run => ({
         runId: run.projectRunId, title: run.title ?? null, status: run.status, endedAt: run.endedAt,
@@ -997,7 +1008,7 @@ export class ProjectService {
     return { ...presented,
       computeValidation: this.store.readComputeValidation(run.projectRunId, orgId),
       requestedByName: this.store.principalDisplayNames([run.requestedByPrincipalId]).get(run.requestedByPrincipalId) ?? null,
-      progress: projectRunProgress(run, this.computeProgressOptions(run, presented.resultsWaiting, presented.computeProgress)),
+      progress: projectRunProgress(run, this.computeProgressOptions(run, presented.resultsWaiting, presented.computeProgress, presented.computeWaiting ?? null)),
       actions: { canCancel: orgId === viewer.orgId && roleAtLeast(viewer.role, 'org:member') && (run.status === 'queued' || run.status === 'running') } };
   }
 

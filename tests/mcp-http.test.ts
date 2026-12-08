@@ -2031,7 +2031,7 @@ it('reads retained automatic and retried Compute proofs through the ordinary tra
   const retryDirectory = proof(own.run.projectRunId, retry.attemptId, retry.attemptId);
   proof(foreign.run.projectRunId, foreignId);
   const service = new ProjectService({ store: a.projects, github: null,
-    coordinator: { checkpointStatus: () => undefined, clientQuestion: () => null, computeProgress: () => null } as unknown as ProjectRunCoordinator });
+    coordinator: { checkpointStatus: () => undefined, clientQuestion: () => null, computeProgress: () => null, computeQueuedWait: () => null } as unknown as ProjectRunCoordinator });
   const { url } = await listen(() => ({ kind: 'principal', viewer: a.viewer, tokenId: 'reader' }),
     { ...NO_TENANT, auth: a.auth, projects: { store: a.projects, service } });
   const client = await connect(url);

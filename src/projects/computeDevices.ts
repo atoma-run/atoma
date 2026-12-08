@@ -7,6 +7,7 @@ import { openStoreHandle } from '../core/stores.js';
 import { newestComputeVersion } from '../contracts/computeDesktop.js';
 import { COMPUTE_LEASE_MS, COMPUTE_PAIRING_MS, computeActorSchema, computeCapabilitiesSchema,
   computeResourcesSchema, computeSessionSchema, type ComputeResources, type ComputeActor, type ComputeCapabilities, type ComputeSession, type ComputeAssignment, type ComputeAdmission } from '../contracts/computeDevice.js';
+import type { ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const pairingCode = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
@@ -446,4 +447,23 @@ export function computeDeviceReady(db: Database.Database, deviceId: string, now 
   const row = db.prepare('SELECT revoked, session_id, lease_until, accepting FROM compute_devices WHERE device_id=?').get(deviceId) as
     Pick<DeviceRow, 'revoked' | 'session_id' | 'lease_until' | 'accepting'> | undefined;
   return !!row && !row.revoked && row.session_id !== null && row.lease_until > now && !!row.accepting;
+}
+
+/**
+ * Why a computer cannot take a run now, from the same store facts and on any
+ * process: `null` when it could, `undefined` when the device is unknown here
+ * (no table, no row). `runId` is a queued run asking about its own computer,
+ * whose own slot is not "another run"; null asks for a run not yet created.
+ * Read-only; a sentence for readers, never an admission.
+ */
+export function computeDeviceQueuedWait(db: Database.Database, deviceId: string, runId: string | null, now = Date.now()): ComputeQueuedWait | null | undefined {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='compute_devices'").get()) return undefined;
+  const row = db.prepare('SELECT revoked, session_id, lease_until, accepting, run_id FROM compute_devices WHERE device_id=?').get(deviceId) as
+    Pick<DeviceRow, 'revoked' | 'session_id' | 'lease_until' | 'accepting' | 'run_id'> | undefined;
+  if (!row) return undefined;
+  if (row.revoked) return { reason: 'access-unavailable' };
+  if (row.session_id === null || row.lease_until <= now) return { reason: 'disconnected' };
+  if (row.run_id !== null && row.run_id !== runId) return { reason: 'busy' };
+  if (!row.accepting) return { reason: 'not-accepting' };
+  return null;
 }

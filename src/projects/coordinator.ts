@@ -2,6 +2,7 @@ import { RUN_TIMEOUT_MS } from '../contracts/runTimeouts.js';
 import { observeTiming, timingSidecar } from '../core/runtimeTiming.js';
 import { COMPUTE_NOT_ACCEPTING, ComputeDispatchPendingError, ComputeDispatchStore, ComputeFinalizationRefusedError, type ComputeDispatcher } from './computeDispatch.js';
 import type { ComputeResultsWaiting, ComputeRunProgress } from '../contracts/computeDevice.js';
+import type { ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
 import { eventLabel, type PlatformEventInput } from '../contracts/platformEvents.js';
 import { ClientQuestionConflict } from '../run/clientQuestions.js';
 import { LearningQueue } from '../skills/learningQueue.js';
@@ -2145,6 +2146,29 @@ export class ProjectRunCoordinator {
   /** The machine-global live lease owners, read once per answer by callers that ask about many runs. */
   liveRunLeases(): ReadonlySet<string> {
     return new Set(peekRunLeases(undefined, true).map(owner => owner.runId));
+  }
+
+  /**
+   * Why a QUEUED Compute run has not started, when its own computer is the
+   * cause (not connected, paused, busy, access withdrawn). Host facts from the
+   * product store, so a web frontend answers too. Read-only; null when the
+   * computer could take it or its state is unreadable: readers then show the
+   * ordinary slot sentence. Never an admission.
+   */
+  computeQueuedWait(run: ProjectRun): ComputeQueuedWait | null {
+    if (run.status !== 'queued' || run.executionTarget.kind !== 'customer-device') return null;
+    try { return this.dispatchJournal().deviceQueuedWait(run.executionTarget.deviceId, run.projectRunId) ?? null; }
+    catch { return null; }
+  }
+
+  /**
+   * The same facts before a start, for a project's selected computer: what
+   * would keep a new run waiting there now, `null` when nothing would, and
+   * `undefined` when the store cannot be read. Read-only, never a reservation.
+   */
+  computeTargetWait(deviceId: string): ComputeQueuedWait | null | undefined {
+    try { return this.dispatchJournal().deviceQueuedWait(deviceId, null); }
+    catch { return undefined; }
   }
 
   /** ONE transfer-journal handle per coordinator: its DDL runs once, not on every poll. */

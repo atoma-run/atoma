@@ -23,7 +23,7 @@ import { drawProjectAside, drawProjectOverviewCard, projectAsideLayout, projectS
 import { attachLiveAtomaMark } from '../atoma-mark.js';
 import { RUN_STATUS_COLOR } from './runs.js';
 import { checkpointActionKey, canControlCheckpoint, pendingGitHubAccess, canContinueGitHubAccess, canRetryPublication } from '../../github-access.js';
-import { computeResultsWaiting } from '../../compute-results.js';
+import { computeResultsWaiting, queuedRunMessageKey } from '../../compute-results.js';
 import { computeResultsBlock, drawComputeResultsBlock, wrapCopyLines } from '../compute-results-block.js';
 
 /**
@@ -1015,7 +1015,7 @@ export function drawProjects(
           ctx.linkRegion(pane.content, 'project.pullRequest.' + run.projectRunId, snapshot.t('projects.pullRequest'),
             textX, extraY - 3, textWidth, 18, snapshot.onActivate);
         } else if (run.status === 'queued') {
-          const waiting = snapshot.t('projects.runWaiting');
+          const waiting = snapshot.t(queuedRunMessageKey(run));
           ctx.text(pane.content, waiting, textX, extraY,
             { size: 11, color: GPU_COLORS.muted, width: textWidth, singleLine: true });
           ctx.tooltip(pane.content, { x: textX, y: extraY, width: textWidth, height: 20, text: waiting });

@@ -10,7 +10,7 @@ import { ProjectSettingsAccessible } from '../src/viz/client-gl/ProjectSettingsA
 import type { ComputeProjectView } from '../src/contracts/computeProject.js';
 import { translate } from '../src/viz/client/i18n-catalog.js';
 import { formatDateTime } from '../src/viz/client/date-format.js';
-import { COMPUTE_RESULTS_NOTICE_HOLD_MS, computeResultsAttempt, computeResultsNoticeStale } from '../src/viz/client-gl/compute-results.js';
+import { COMPUTE_RESULTS_NOTICE_HOLD_MS, computeResultsAttempt, computeResultsNoticeStale, queuedRunMessageKey } from '../src/viz/client-gl/compute-results.js';
 const projectId = 'e5115060-d1a1-46bf-8daa-c22af757f3e8', deviceId = 'cfaec756-b83e-46fc-b787-2128f05ce7b8';
 function Harness() {
   const compute = useProjectCompute(projectId, true);
@@ -268,4 +268,19 @@ it('retires a run card\'s "Get the results" outcome on later run data, never on 
   // It waits anew (another stop), or a poll after the hold still shows it waiting with no transfer.
   expect(computeResultsNoticeStale(notice, run({ since: '2026-10-25T10:05:00.000Z' }), 10_500)).toBe(true);
   expect(computeResultsNoticeStale(notice, run({ since }), 10_000 + COMPUTE_RESULTS_NOTICE_HOLD_MS)).toBe(true);
+});
+
+it('words a queued run by what its computer waits for, and keeps the slot sentence for anything else', () => {
+  const queued = (computeWaiting?: unknown) => ({ status: 'queued', computeWaiting }) as never;
+  for (const reason of ['disconnected', 'not-accepting', 'busy', 'access-unavailable']) {
+    const key = queuedRunMessageKey(queued({ reason }));
+    expect(key).toBe(`projects.runWaiting.compute.${reason}`);
+    // Every sentence exists in the source catalog and differs from the slot sentence.
+    expect(translate('en', key)).not.toBe(key);
+    expect(translate('en', key)).not.toBe(translate('en', 'projects.runWaiting'));
+  }
+  expect(queuedRunMessageKey(queued())).toBe('projects.runWaiting');
+  expect(queuedRunMessageKey(queued(null))).toBe('projects.runWaiting');
+  // A reason a later server adds reads as the ordinary sentence in this build.
+  expect(queuedRunMessageKey(queued({ reason: 'a-later-reason' }))).toBe('projects.runWaiting');
 });

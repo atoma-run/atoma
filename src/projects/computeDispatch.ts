@@ -5,8 +5,9 @@ import type Database from 'better-sqlite3';
 import { openStoreHandle } from '../core/stores.js';
 import type { ProjectRun } from '../contracts/projects.js';
 import type { ComputeResources, ComputeSession, ComputeRunProgress } from '../contracts/computeDevice.js';
+import type { ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
 import type { ProjectRunDriver } from './coordinator.js';
-import { computeDeviceReady, type ComputeDeviceStore } from './computeDevices.js';
+import { computeDeviceQueuedWait, computeDeviceReady, type ComputeDeviceStore } from './computeDevices.js';
 import type { ComputeConnection } from './computeConnection.js';
 import { serveComputeBridge } from '../run/computeBridge.js';
 import { COMPUTE_BRIDGE_ENV } from '../contracts/computeBridge.js';
@@ -82,6 +83,8 @@ export class ComputeDispatchStore {
   }
   /** Whether a device is connected and accepting work (`computeDeviceReady`). */
   deviceReady(deviceId: string): boolean { return computeDeviceReady(this.db, deviceId); }
+  /** Why a queued run's computer cannot take it now (`computeDeviceQueuedWait`). */
+  deviceQueuedWait(deviceId: string, runId: string | null): ComputeQueuedWait | null | undefined { return computeDeviceQueuedWait(this.db, deviceId, runId); }
   /** False once the shared handle was closed; the holder then reopens. */
   get usable(): boolean { return this.db.open; }
   /** Still-running runs whose files have waited since at or before `cutoff`,

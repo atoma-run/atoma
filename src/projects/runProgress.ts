@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { acceptanceSchema } from '../contracts/depthRouting.js';
 import { PROJECT_RUN_WAITING_MESSAGE, type ProjectRun } from '../contracts/projects.js';
 import type { RunParentTests, RunProgress } from '../contracts/clientExperience.js';
-import { COMPUTE_RESULTS_WAITING_MESSAGE, COMPUTE_RUN_STOPPING_MESSAGE, COMPUTE_RUN_STOPPED_MESSAGE, computeResultsWaitingMessage,
-  type ComputeResultsWaiting, type ComputeRunProgress } from '../contracts/computeDevice.js';
+import { COMPUTE_RESULTS_WAITING_MESSAGE, COMPUTE_RUN_STOPPING_MESSAGE, COMPUTE_RUN_STOPPED_MESSAGE, computeResultsWaitingMessage, type ComputeResultsWaiting, type ComputeRunProgress } from '../contracts/computeDevice.js';
+import { COMPUTE_QUEUED_WAIT_MESSAGES, type ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
 import { summarizeParentTests, type ParentTestLimits, type ParentTestSummary } from '../contracts/parentTestRecord.js';
 import { readBoundedRunFile } from '../viz/runIndex.js';
 import { resolveProjectRunTraceFile } from './store.js';
@@ -119,6 +119,8 @@ interface ProgressOptions {
    * "Finalizing the result and its files." for that wait, 2026-10-26).
    */
   readonly computeProgress?: ComputeRunProgress | null; readonly cancellationRequested?: boolean;
+  /** A queued Compute run whose own computer keeps it waiting (`computeQueuedWait`). */
+  readonly computeWaiting?: ComputeQueuedWait | null;
 }
 
 /** A running Compute row that only waits for its computer's stop report. Host facts only. */
@@ -153,7 +155,8 @@ export function projectRunEvidence(run: ProjectRun, options: ProgressOptions = {
   const progress: RunProgress = {
     stage, message: terminal ? `Run ${run.status}.` : (stage === 'awaiting-results' && options.resultsWaiting
       ? computeResultsWaitingMessage(options.resultsWaiting)
-      : stage === 'stopping' && options.computeProgress === 'stopped' ? COMPUTE_RUN_STOPPED_MESSAGE : messages[stage]) + (criteria.length ? ` Latest recorded review: ${met}/${criteria.length} criteria judged met.` : ''),
+      : stage === 'stopping' && options.computeProgress === 'stopped' ? COMPUTE_RUN_STOPPED_MESSAGE
+      : stage === 'queued' && options.computeWaiting ? COMPUTE_QUEUED_WAIT_MESSAGES[options.computeWaiting.reason] : messages[stage]) + (criteria.length ? ` Latest recorded review: ${met}/${criteria.length} criteria judged met.` : ''),
     source: detail ? 'trace' : 'run', evidence: detail ? 'available' : 'unavailable',
     lastActivityAt: detail?.lastActivityAt ?? run.endedAt ?? run.startedAt ?? run.createdAt,
     criteria, criteriaTruncated: detail?.criteriaTruncated ?? false, acceptanceApproved: detail?.acceptanceApproved ?? null,

@@ -308,6 +308,8 @@ export interface VizProjectRun {
   checkpoint?: import('../../contracts/runCheckpoint.js').ProjectCheckpointStatus;
   /** A Compute run whose work ended while its files wait on the requester's computer (server host facts). */
   resultsWaiting?: import('../../contracts/computeDevice.js').ComputeResultsWaiting | null;
+  /** A queued Compute run kept waiting by its own computer, and why (server host facts). */
+  computeWaiting?: import('../../contracts/computeQueuedWait.js').ComputeQueuedWait | null;
   orgId?: string;
   githubAccess?: import('../../contracts/projects.js').GitHubAccessRequired;
   requestedByPrincipalId?: string;

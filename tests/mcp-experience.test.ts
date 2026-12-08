@@ -36,6 +36,9 @@ import type { RunCheckpoint } from '../src/contracts/runCheckpoint.js';
 import { ProjectService } from '../src/projects/service.js';
 import { ComputeDispatchStore } from '../src/projects/computeDispatch.js';
 import { COMPUTE_RESULTS_WAITING_MESSAGE } from '../src/contracts/computeDevice.js';
+import { COMPUTE_QUEUED_WAIT_MESSAGES, COMPUTE_TARGET_WAIT_MESSAGES } from '../src/contracts/computeQueuedWait.js';
+import { ComputeDeviceStore } from '../src/projects/computeDevices.js';
+import { projectRunHostLayout } from '../src/projects/coordinator.js';
 import { POLLED_PROGRESS_REUSE_MS } from '../src/projects/runProgress.js';
 import { parentTestRowSchema } from '../src/contracts/parentTestRecord.js';
 import { projectRetrievalFixture } from './helpers/projectRetrievalLaunch.js';
@@ -243,6 +246,34 @@ it('says a Compute run whose results wait on the customer computer is finished, 
     expect(task.statusMessage).toContain(COMPUTE_RESULTS_WAITING_MESSAGE);
     expect(runReviewSchema.parse((await f.call('atoma_run_review', ref)).structuredContent).verification.stage).toBe('awaiting-results');
   } finally { vi.unstubAllEnvs(); }
+});
+
+// Run c2a237fd (2026-12-08): 69 minutes queued behind an Atoma Compute that
+// was open but not connected, while every reader said "waiting for a slot".
+it('tells an MCP client that a queued run waits for its computer, before the start and while it waits', async () => {
+  const f = await fixture(true);
+  const deviceId = randomUUID();
+  ComputeDeviceStore.open(f.dbPath, { appVersions: new Set(), imageDigests: new Set() });
+  const db = new Database(f.dbPath);
+  db.prepare('UPDATE projects SET execution_target_json=? WHERE project_id=?')
+    .run(JSON.stringify({ kind: 'customer-device', deviceId }), f.project.projectId);
+  // Paired, never connected since: no session.
+  db.prepare('INSERT INTO compute_devices (device_id, org_id, principal_id, name, credential_hash, accepting, lease_until) VALUES (?,?,?,?,?,1,0)')
+    .run(deviceId, f.viewer.orgId, f.viewer.principalId, 'Laptop', randomUUID());
+  db.close();
+  const readiness = (await f.call('atoma_project_readiness', { projectId: f.project.projectId })).structuredContent as Record<string, unknown>;
+  expect(readiness['execution']).toEqual({ target: 'customer-device', deviceId, state: 'disconnected', message: COMPUTE_TARGET_WAIT_MESSAGES.disconnected });
+  const runId = randomUUID(), layout = projectRunHostLayout(f.root, f.viewer.orgId, f.project.projectId, runId);
+  f.projects.createProjectRun({ orgId: f.viewer.orgId, projectId: f.project.projectId, principalId: f.viewer.principalId,
+    request: { idempotencyKey: runId, goal: 'Consult project documents' }, projectRunId: runId,
+    hostPaths: { workspacePath: layout.workspacePath, runsPath: layout.runsPath, logPath: layout.logPath } });
+  const ref = { projectId: f.project.projectId, runId };
+  const status = (await f.call('atoma_run_status', ref)).structuredContent as Record<string, unknown>;
+  expect(status).toMatchObject({ status: 'queued', computeWaiting: { reason: 'disconnected' }, statusMessage: COMPUTE_QUEUED_WAIT_MESSAGES.disconnected });
+  expect(runViewSchema.parse(status).progress).toMatchObject({ stage: 'queued', message: COMPUTE_QUEUED_WAIT_MESSAGES.disconnected });
+  const task = await (f.client as LegacyClient).request({ method: 'tasks/get', params: { taskId: projectRunTaskId(ref.projectId, ref.runId) } }, GetTaskResultSchema);
+  expect(task.status).toBe('working');
+  expect(task.statusMessage).toContain(COMPUTE_QUEUED_WAIT_MESSAGES.disconnected);
 });
 
 it('parses a live trace at most once per window for a polled task, not at every rewrite (code review 2026-10-09 2.15)', async () => {
