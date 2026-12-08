@@ -488,5 +488,8 @@ The bundled renderer is sandboxed, isolated, has no Node or network access, and
 uses the closed `contracts/computeDesktop.ts` IPC. Main validates the sender frame
 and opens only fixed destinations or a validated one-use Atoma pairing URL.
 Closing hides the window; quitting/updates wait for confirmed workload teardown.
-Unsigned previews never install updates. Stable publication requires platform
+Unsigned previews never install updates. They show their version and the newest
+ADMITTED one (`/api/compute/desktop/version`, the maximum of
+`ATOMA_COMPUTE_APP_VERSIONS`), opening that version's release. Never the download
+channel: every content push publishes there before an operator admits it. Stable publication requires platform
 signatures and macOS notarization; images stay pinned in `computeImages.ts`.

@@ -30,7 +30,11 @@ await writeFile(harness, `const {app,BrowserWindow}=require('electron');const as
 if(process.env.CI)app.disableHardwareAcceleration();
 app.setPath('userData',${JSON.stringify(profile)});app.commandLine.appendSwitch('lang','en-US');
 process.argv.push('--compute-smoke');require('./main.cjs');
-(async()=>{await app.whenReady();let w;
+(async()=>{await app.whenReady();
+// Hermetic version check through the real net.fetch path: registered before the window finishes loading.
+const installed=app.getVersion();const offered=installed.split('.').map((part,index)=>index===2?Number(part)+1:part).join('.');const versionRequests=[];
+require('electron').protocol.handle('https',request=>{versionRequests.push(request.url);return new Response(JSON.stringify({version:offered}),{headers:{'content-type':'application/json'}});});
+let w;
 for(let i=0;i<200;i++){w=BrowserWindow.getAllWindows()[0];if(w && await w.webContents.executeJavaScript('Boolean(document.querySelector("h1"))').catch(()=>false))break;await new Promise(r=>setTimeout(r,100));}
 assert(w); const web=w.webContents;
 for(let i=0;i<100;i++){if(await web.executeJavaScript('Boolean(document.querySelector("input"))'))break;await new Promise(r=>setTimeout(r,100));}
@@ -65,21 +69,28 @@ assert.equal(await web.executeJavaScript('Boolean(document.querySelector(".steps
 assert.equal(await web.executeJavaScript('document.body.textContent.includes("In your project settings")'),false);
 assert.equal(await web.executeJavaScript('document.body.textContent.includes("Run 22222222")'),true);
 await fs.writeFile(path.join(os.tmpdir(),'atoma-compute-desktop-running.png'),(await web.capturePage()).toPNG());
-assert.equal(await web.executeJavaScript('window.compute.updateState().then(s=>s.phase)'),'unsupported');
+assert.deepEqual(await web.executeJavaScript('window.compute.updateState()'),{phase:'available',manual:true,installed,version:offered,percent:null});
+assert.deepEqual(versionRequests,['https://atoma.run/api/compute/desktop/version']);
+assert.equal(await web.executeJavaScript('document.querySelector(".update-notice").textContent.includes("Atoma Compute '+offered+' is available")'),true);
+assert.equal(await web.executeJavaScript('document.querySelector(".update-notice").textContent.includes("You have '+installed+'.")'),true);
+assert.equal(await web.executeJavaScript('[...document.querySelectorAll(".update-notice button")].some(b=>b.textContent==="Open downloads")'),true);
+assert.equal(await web.executeJavaScript('[...document.querySelectorAll(".update-notice button")].some(b=>b.textContent==="Update and restart")'),false);
+await web.executeJavaScript('window.compute.update("install")');
+assert.equal(await web.executeJavaScript('window.compute.updateState().then(s=>s.phase)'),'available');
 assert.equal(await web.executeJavaScript('window.compute.update("shell").then(()=>false,()=>true)'),true);
-web.send('compute:update-state',{phase:'available',version:'0.4.42',percent:null});
+web.send('compute:update-state',{phase:'available',manual:false,installed:'0.4.41',version:'0.4.42',percent:null});
 await new Promise(r=>setTimeout(r,100));
 assert.equal(await web.executeJavaScript('document.querySelector(".update-notice").textContent.includes("Atoma Compute 0.4.42 is available")'),true);
 assert.equal(await web.executeJavaScript('[...document.querySelectorAll(".update-notice button")].some(b=>b.textContent==="Update and restart")'),true);
-web.send('compute:update-state',{phase:'downloading',version:'0.4.42',percent:37});
+web.send('compute:update-state',{manual:false,installed:'0.4.41',phase:'downloading',version:'0.4.42',percent:37});
 await new Promise(r=>setTimeout(r,100));
 assert.equal(await web.executeJavaScript('document.querySelector(".update-notice progress").value'),37);
-web.send('compute:update-state',{phase:'waiting',version:'0.4.42',percent:null});
+web.send('compute:update-state',{manual:false,installed:'0.4.41',phase:'waiting',version:'0.4.42',percent:null});
 await new Promise(r=>setTimeout(r,100));
 assert.equal(await web.executeJavaScript('document.querySelector(".update-notice").textContent.includes("Current work continues")'),true);
 assert.equal(await web.executeJavaScript('document.querySelector("[role=status]").textContent'),'Running');
 await fs.writeFile(path.join(os.tmpdir(),'atoma-compute-desktop-update.png'),(await web.capturePage()).toPNG());
-web.send('compute:update-state',{phase:'unsupported',version:null,percent:null});
+web.send('compute:update-state',{phase:'current',manual:true,installed,version:null,percent:null});
 await new Promise(r=>setTimeout(r,100));
 
 await web.executeJavaScript('[...document.querySelectorAll("button")].find(b=>b.textContent==="View run activity").click()');
@@ -112,8 +123,19 @@ assert.equal(await web.executeJavaScript('document.querySelector(".update-settin
 await web.executeJavaScript('document.querySelector(".update-settings summary").click()');
 assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").open'),true);
 assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").getBoundingClientRect().width >= document.querySelector(".resource-options").getBoundingClientRect().width - 1'),true,'Expanded updates use the available width');
-assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").textContent.includes("This preview needs a manual update")'),true);
+assert.equal(await web.executeJavaScript('document.querySelector(".update-settings summary").textContent'),'Application updates · '+installed);
+assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").textContent.includes("Installed version: '+installed+'")'),true);
+assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").textContent.includes("Atoma Compute is up to date.")'),true);
+assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").textContent.includes("Preview builds are updated manually")'),true);
+assert.equal(await web.executeJavaScript('[...document.querySelectorAll(".update-settings button")].some(b=>b.textContent==="Check for application updates" && b.getBoundingClientRect().height >= 44)'),true);
+web.send('compute:update-state',{phase:'available',manual:true,installed,version:offered,percent:null});
+await new Promise(r=>setTimeout(r,100));
+assert.equal(await web.executeJavaScript('document.querySelector(".update-settings").textContent.includes("Available version: '+offered+'")'),true);
 assert.equal(await web.executeJavaScript('[...document.querySelectorAll(".update-settings button")].some(b=>b.textContent==="Open downloads" && b.getBoundingClientRect().height >= 44)'),true);
+await web.executeJavaScript('document.querySelector(".update-settings").scrollIntoView({block:"end"});new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+await fs.writeFile(path.join(os.tmpdir(),'atoma-compute-desktop-manual-update.png'),(await web.capturePage()).toPNG());
+web.send('compute:update-state',{phase:'current',manual:true,installed,version:null,percent:null});
+await new Promise(r=>setTimeout(r,100));
 await web.executeJavaScript('document.querySelector(".update-settings summary").click()');
 await web.executeJavaScript('document.querySelector(".resource-settings summary").click()');
 await web.executeJavaScript('const field=document.querySelector(".budget-fields input");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,"7");field.dispatchEvent(new Event("input",{bubbles:true}))');

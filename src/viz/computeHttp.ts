@@ -11,6 +11,7 @@ import type { ComputeDeviceStore } from '../projects/computeDevices.js';
 
 import { COMPUTE_CLIENT_ARCHIVE, COMPUTE_CLIENT_ROOT, COMPUTE_CLIENT_SHA256, COMPUTE_CLIENT_DOWNLOAD, computePairCommand } from './computeDistribution.js';
 import { isLocale, localeDirection } from '../contracts/locales.js';
+import { computeDesktopReleaseSchema } from '../contracts/computeDesktop.js';
 
 const RETURN_COOKIE = 'atoma_compute_return';
 const codeSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
@@ -67,6 +68,12 @@ export class ComputeHttp {
       if (!limit.accepted) { res.setHeader('retry-after', limit.retryAfterSeconds); json(res, 429, { error: 'Try again later' }); return true; }
     }
     try {
+      if (pathname === '/api/compute/desktop/version') {
+        // Public and credential-free: the desktop main process holds no session or device token.
+        if (req.method !== 'GET') { json(res, 405, { error: 'Method not allowed' }); return true; }
+        json(res, 200, computeDesktopReleaseSchema.parse({ version: devices.latestAppVersion() }));
+        return true;
+      }
       if (pathname === '/api/compute/pairings' || pathname === '/api/compute/pairings/redeem') {
         if (req.method !== 'POST' || req.headers.origin || req.headers.cookie) { json(res, 403, { error: 'Native pairing request required' }); return true; }
         const input: unknown = JSON.parse(await body(req));

@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { openStoreHandle } from '../core/stores.js';
+import { newestComputeVersion } from '../contracts/computeDesktop.js';
 import { COMPUTE_LEASE_MS, COMPUTE_PAIRING_MS, computeActorSchema, computeCapabilitiesSchema,
   computeResourcesSchema, computeSessionSchema, type ComputeResources, type ComputeActor, type ComputeCapabilities, type ComputeSession, type ComputeAssignment, type ComputeAdmission } from '../contracts/computeDevice.js';
 
@@ -131,6 +132,9 @@ export class ComputeDeviceStore {
     return this.session(session);
   }
 
+  /** The newest admitted application release, which a manually updated desktop preview offers.
+   * Admission is the one source: the download channel publishes versions before they are admitted. */
+  latestAppVersion(): string | null { return newestComputeVersion(this.policy.appVersions); }
   pairingDescription(code: string): { name: string } {
     pairingCode.parse(code);
     const row = this.db.prepare('SELECT name FROM compute_pairings WHERE code_hash=? AND expires_at>? AND org_id IS NULL')

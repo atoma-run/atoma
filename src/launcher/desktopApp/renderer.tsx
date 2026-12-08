@@ -69,9 +69,10 @@ export function ComputeApp() {
       <label className="language">{t('language')}<select value={locale} onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}>{SUPPORTED_LOCALES.map(item => <option key={item} value={item}>{LOCALE_NAMES[item]}</option>)}</select></label>
     </aside>
     <main className={view === 'resources' ? 'resources-view' : undefined}><header><span className="eyebrow">{t('eyebrow')}</span><span className={`status ${state?.connected && current?.state !== 'unconfirmed' ? 'ready' : ''}`} role="status">{t(statusKey)}</span></header>
-      {update && ['available', 'downloading', 'waiting', 'installing', 'error'].includes(update.phase) ? <section className="update-notice" aria-label={t('update.title')} aria-live="polite">
+      {update && (update.manual ? update.phase === 'available' : ['available', 'downloading', 'waiting', 'installing', 'error'].includes(update.phase)) ? <section className="update-notice" aria-label={t('update.title')} aria-live="polite">
         <strong>{t(`update.${update.phase}`, { version: update.version ?? '' })}</strong>
-        {update.phase === 'available' ? <><p>{t('update.body')}</p><button className="primary" onClick={() => updateAction('install')}>{t('update.install')}</button></> : null}
+        {update.phase === 'available' && update.manual ? <><p>{t('update.manualBody', { installed: update.installed })}</p><button className="primary" onClick={() => open('updates')}><ButtonIcon kind="download" />{t('update.manual')}</button></> : null}
+        {update.phase === 'available' && !update.manual ? <><p>{t('update.body')}</p><button className="primary" onClick={() => updateAction('install')}>{t('update.install')}</button></> : null}
         {update.phase === 'downloading' ? <progress max="100" value={update.percent ?? 0} aria-label={t('download')} /> : null}
         {update.phase === 'waiting' ? <><p>{t('update.waitingBody')}</p><button onClick={() => updateAction('cancel')}>{t('update.cancel')}</button></> : null}
         {update.phase === 'error' ? <><p>{t('update.errorBody')}</p><button onClick={() => updateAction(update.version ? 'install' : 'check')}>{t('retry')}</button></> : null}
@@ -135,9 +136,15 @@ export function ComputeApp() {
             <p className="fine">{t('budget.nextRun')}</p>
             {current && state.activeResourceBudget && <p className="fine">{t('budget.active', { cpus: state.activeResourceBudget.cpus, memory: state.activeResourceBudget.memoryGiB })}</p>}
           </details>}
-          <details className="update-settings"><summary>{t('update.title')}</summary>
-            {update?.phase === 'unsupported' ? <p className="fine">{t('update.unsupported')}</p> : update && ['idle', 'checking', 'current'].includes(update.phase) ? <p className="fine" role="status">{t(`update.${update.phase}`)}</p> : null}
-            <button disabled={update?.phase === 'checking' || update?.phase === 'downloading' || updatePending} onClick={() => open('updates')}>{t(update?.phase === 'unsupported' ? 'update.manual' : 'updates')}</button>
+          <details className="update-settings"><summary>{t('update.title')}{update ? ` · ${update.installed}` : ''}</summary>
+            {update ? <p>{t('update.installed', { version: update.installed })}</p> : null}
+            {update?.phase === 'available' && update.version ? <p>{t('update.latest', { version: update.version })}</p> : null}
+            {update && ['idle', 'checking', 'current'].includes(update.phase) ? <p className="fine" role="status">{t(`update.${update.phase}`)}</p> : null}
+            {update?.manual && update.phase === 'error' ? <p className="fine" role="status">{t('update.checkFailed')}</p> : null}
+            {update?.manual ? <p className="fine">{t('update.unsupported')}</p> : null}
+            {update?.manual && update.phase === 'available'
+              ? <button onClick={() => open('updates')}><ButtonIcon kind="download" />{t('update.manual')}</button>
+              : <button disabled={update?.phase === 'checking' || update?.phase === 'downloading' || updatePending} onClick={() => update?.manual ? updateAction('check') : open('updates')}><ButtonIcon kind="refresh" />{t('updates')}</button>}
           </details>
         </div>
       </>}

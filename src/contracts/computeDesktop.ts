@@ -29,8 +29,29 @@ export const computeDesktopLinkSchema = z.enum(['atoma', 'docker', 'updates']);
 export type ComputeDesktopLink = z.infer<typeof computeDesktopLinkSchema>;
 export const computeDesktopUpdateActionSchema = z.enum(['check', 'install', 'cancel']);
 export type ComputeDesktopUpdateAction = z.infer<typeof computeDesktopUpdateActionSchema>;
+/** A release version as the desktop build stamps it: package major.minor, patch plus the native build number. */
+export const computeDesktopVersionSchema = z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,6}$/);
+const versionParts = (value: string) => computeDesktopVersionSchema.safeParse(value).success ? value.split('.').map(Number) : null;
+/** True only when both are release versions and the candidate is strictly newer. */
+export function newerComputeVersion(candidate: string, installed: string): boolean {
+  const next = versionParts(candidate), current = versionParts(installed);
+  if (!next || !current) return false;
+  const differing = next.findIndex((part, index) => part !== current[index]);
+  return differing !== -1 && next[differing]! > current[differing]!;
+}
+/** Newest release version among admitted identities; non-release entries (test labels) are ignored. */
+export function newestComputeVersion(values: Iterable<string>): string | null {
+  let newest: string | null = null;
+  for (const value of values) if (versionParts(value) && (!newest || newerComputeVersion(value, newest))) newest = value;
+  return newest;
+}
+/** Public `/api/compute/desktop/version` reply: the newest application version the server admits. */
+export const computeDesktopReleaseSchema = z.object({ version: computeDesktopVersionSchema.nullable() }).strict();
 export const computeDesktopUpdateStateSchema = z.object({
-  phase: z.enum(['unsupported', 'idle', 'checking', 'current', 'available', 'downloading', 'waiting', 'installing', 'error']),
+  phase: z.enum(['idle', 'checking', 'current', 'available', 'downloading', 'waiting', 'installing', 'error']),
+  /** Manual builds (unsigned previews) only learn of a newer admitted version; they never download or install. */
+  manual: z.boolean(),
+  installed: z.string().min(1).max(80),
   version: z.string().min(1).max(80).nullable(),
   percent: z.number().min(0).max(100).nullable(),
 }).strict();

@@ -95,6 +95,23 @@ it('bounds unauthenticated pairing attempts before allocating additional receipt
   expect(response.status).toBe(429); expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
 });
 
+it('tells a credential-free desktop app the newest admitted release, never a non-release identity', async () => {
+  const fixture = await request('/api/compute/desktop/version');
+  expect(fixture.status).toBe(200); expect(fixture.headers.get('cache-control')).toBe('no-store');
+  expect(await fixture.json()).toEqual({ version: null });
+  expect((await request('/api/compute/desktop/version', { method: 'POST', body: '{}' })).status).toBe(405);
+  expect((await fetch(`${base}/api/compute/desktop/version`)).status).toBe(403);
+  // The same route over production's admission shape: numeric order, CLI and test identities ignored.
+  const admitted = new ComputeDeviceStore(db, { appVersions: new Set(['0.4.0', '0.5.294', '0.5.312', '0.5.1', 'test']), imageDigests: new Set() });
+  const handler = new ComputeHttp({ devices: admitted, origin: new URL(origin), proxies: { addresses: ['127.0.0.1'] }, emit: () => {},
+    gate: { enabled: true, store: auth, resolve: () => null } });
+  const local = createServer((req, res) => { void handler.handle(req, res, new URL(req.url!, origin)).then(handled => { if (!handled) res.writeHead(404).end(); }); });
+  await new Promise<void>(resolve => local.listen(0, '127.0.0.1', resolve));
+  try {
+    const reply = await fetch(`http://127.0.0.1:${(local.address() as { port: number }).port}/api/compute/desktop/version`, { headers: { 'x-forwarded-proto': 'https' } });
+    expect(reply.status).toBe(200); expect(await reply.json()).toEqual({ version: '0.5.312' });
+  } finally { local.closeAllConnections(); await new Promise<void>(resolve => local.close(() => resolve())); }
+});
 it('offers public setup with immutable downloads, checksum verification and both native architectures', async () => {
   const response = await request('/compute/setup?lang=ar&mode=manual');
   expect(response.status).toBe(200);

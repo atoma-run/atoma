@@ -1,12 +1,13 @@
 import type { ComputeDesktopCommand, ComputeDesktopState, ComputeDesktopUpdateAction, ComputeDesktopUpdateState } from '../../contracts/computeDesktop.js';
 
-/** Main-process update orchestration; no engine access or renderer-supplied URLs. */
+/** Main-process update orchestration; no engine access or renderer-supplied URLs.
+ * A manual build (unsigned preview) only checks: it never downloads, drains or installs. */
 export class DesktopUpdates {
   private value: ComputeDesktopUpdateState;
   private busy = false;
   private downloaded = false;
   private requested = false;
-  constructor(supported: boolean, private readonly hooks: {
+  constructor(mode: 'automatic' | 'manual', installed: string, private readonly hooks: {
     check(): Promise<string | null>;
     download(): Promise<unknown>;
     command(command: ComputeDesktopCommand): Promise<void>;
@@ -14,7 +15,7 @@ export class DesktopUpdates {
     install(): void;
     changed(state: ComputeDesktopUpdateState): void;
   }) {
-    this.value = { phase: supported ? 'idle' : 'unsupported', version: null, percent: null };
+    this.value = { phase: 'idle', manual: mode === 'manual', installed, version: null, percent: null };
   }
   snapshot(): ComputeDesktopUpdateState { return { ...this.value }; }
   get pending(): boolean { return this.requested; }
@@ -26,7 +27,7 @@ export class DesktopUpdates {
   }
   failed(): void { this.requested = false; this.patch({ phase: 'error', percent: null }); }
   async action(action: ComputeDesktopUpdateAction): Promise<void> {
-    if (this.value.phase === 'unsupported' || this.value.phase === 'installing') return;
+    if (this.value.phase === 'installing' || (this.value.manual && action !== 'check')) return;
     if (action === 'cancel') {
       // A cancelled wait leaves the computer drained; accepting new runs stays explicit.
       if (this.value.phase === 'waiting') { this.requested = false; this.patch({ phase: 'available' }); }

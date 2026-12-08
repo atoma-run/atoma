@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { DesktopUpdates } from '../src/launcher/desktopApp/updates.js';
-import { computeDesktopStateSchema, type ComputeDesktopCommand } from '../src/contracts/computeDesktop.js';
+import { computeDesktopReleaseSchema, computeDesktopStateSchema, newerComputeVersion, newestComputeVersion, type ComputeDesktopCommand } from '../src/contracts/computeDesktop.js';
 import { randomUUID } from 'node:crypto';
 
-function fixture(supported = true) {
+function fixture(mode: 'automatic' | 'manual' = 'automatic') {
   const runtime = computeDesktopStateSchema.parse({ paired: true, connected: true, accepting: true, phase: 'connected', issue: null,
     deviceName: 'Computer', download: null, diagnostic: null, allocations: [], transfers: [], resources: [] });
   const hooks = {
@@ -11,7 +11,7 @@ function fixture(supported = true) {
     runtime: () => runtime, install: vi.fn(), changed: vi.fn(),
     command: vi.fn(async (command: ComputeDesktopCommand) => { if (command.action === 'drain') runtime.accepting = false; }),
   };
-  return { runtime, hooks, updates: new DesktopUpdates(supported, hooks) };
+  return { runtime, hooks, updates: new DesktopUpdates(mode, '0.4.41', hooks) };
 }
 it('discovers an update without downloading, then one click drains and installs after idle confirmation', async () => {
   const { updates, hooks } = fixture();
@@ -24,10 +24,29 @@ it('discovers an update without downloading, then one click drains and installs 
   expect(hooks.command).toHaveBeenLastCalledWith({ action: 'disconnect-idle' }); expect(hooks.install).toHaveBeenCalledOnce();
   await updates.advance(); expect(hooks.install).toHaveBeenCalledOnce();
 });
-it('never checks, downloads or installs unsigned previews', async () => {
-  const { updates, hooks } = fixture(false);
-  await updates.action('check'); await updates.action('install'); await updates.advance();
-  expect(updates.snapshot().phase).toBe('unsupported'); expect(hooks.check).not.toHaveBeenCalled(); expect(hooks.download).not.toHaveBeenCalled(); expect(hooks.install).not.toHaveBeenCalled();
+it('lets unsigned previews learn of a newer version, but never download, drain or install', async () => {
+  const { updates, hooks } = fixture('manual');
+  expect(updates.snapshot()).toEqual({ phase: 'idle', manual: true, installed: '0.4.41', version: null, percent: null });
+  await updates.action('check'); expect(updates.snapshot()).toMatchObject({ phase: 'available', version: '0.4.42', installed: '0.4.41' });
+  await updates.action('install'); await updates.action('cancel'); await updates.advance();
+  expect(updates.snapshot().phase).toBe('available'); expect(updates.pending).toBe(false);
+  expect(hooks.download).not.toHaveBeenCalled(); expect(hooks.command).not.toHaveBeenCalled(); expect(hooks.install).not.toHaveBeenCalled();
+  hooks.check.mockResolvedValueOnce(null); await updates.action('check'); expect(updates.snapshot()).toMatchObject({ phase: 'current', version: null });
+  hooks.check.mockRejectedValueOnce(new Error('offline')); await updates.action('check'); expect(updates.snapshot().phase).toBe('error');
+  await updates.action('check'); expect(updates.snapshot().phase).toBe('available'); expect(hooks.check).toHaveBeenCalledTimes(4);
+});
+it('compares release versions numerically and ignores identities that are not releases', () => {
+  expect(newerComputeVersion('0.5.322', '0.5.312')).toBe(true);
+  expect(newerComputeVersion('0.5.312', '0.5.312')).toBe(false);
+  expect(newerComputeVersion('0.5.99', '0.5.312')).toBe(false);
+  expect(newerComputeVersion('0.6.0', '0.5.312')).toBe(true);
+  expect(newerComputeVersion('1.0.0', '0.99.99')).toBe(true);
+  for (const [candidate, installed] of [['test', '0.5.1'], ['0.5.400', 'dev'], ['0.5.400-beta', '0.5.1'], ['0.5', '0.4.0']]) expect(newerComputeVersion(candidate!, installed!)).toBe(false);
+  // Production's admission list at the time of writing: string order would pick 0.5.294.
+  expect(newestComputeVersion(['0.4.0', '0.4.66', '0.5.200', '0.5.294', '0.5.312', '0.5.1', 'test'])).toBe('0.5.312');
+  expect(newestComputeVersion(['test'])).toBeNull(); expect(newestComputeVersion([])).toBeNull();
+  expect(() => computeDesktopReleaseSchema.parse({ version: 'https://example.com' })).toThrow();
+  expect(() => computeDesktopReleaseSchema.parse({ version: '0.5.312', url: 'https://example.com' })).toThrow();
 });
 it.each(['allocating', 'active', 'unconfirmed'] as const)('waits for %s allocations without interrupting them', async state => {
   const { updates, hooks, runtime } = fixture();

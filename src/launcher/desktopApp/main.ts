@@ -1,7 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, shell, Tray, utilityProcess, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, shell, Tray, utilityProcess, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { computeDesktopCommandSchema, computeDesktopLinkSchema, computeDesktopStateSchema, computeDesktopUpdateActionSchema, type ComputeDesktopCommand, type ComputeDesktopState } from '../../contracts/computeDesktop.js';
+import { computeDesktopCommandSchema, computeDesktopLinkSchema, computeDesktopReleaseSchema, computeDesktopStateSchema, computeDesktopUpdateActionSchema, newerComputeVersion, type ComputeDesktopCommand, type ComputeDesktopState } from '../../contracts/computeDesktop.js';
 import { z } from 'zod';
 import { DesktopUpdates } from './updates.js';
 import { autoUpdater } from 'electron-updater';
@@ -54,8 +54,22 @@ const pending = new Map<number, { resolve(): void; reject(error: Error): void; t
 const root = __dirname;
 const page = pathToFileURL(join(root, 'index.html')).href;
 let updateTimer: ReturnType<typeof setInterval> | undefined;
-const updates = new DesktopUpdates(app.isPackaged && DESKTOP_SIGNED, {
-  check: async () => {
+const links = { atoma: 'https://atoma.run/', docker: 'https://www.docker.com/products/docker-desktop/', updates: 'https://github.com/atoma-run/atoma/releases',
+  version: 'https://atoma.run/api/compute/desktop/version' };
+/** The release page of exactly one version: the releases list leads with the newest
+ * published preview, which the server may not admit yet. */
+const releaseOf = (version: string) => `${links.updates}?${new URLSearchParams({ q: version, expanded: 'true' })}`;
+/** A preview learns of a newer version only from the server's admission list, never from
+ * the download channel: every content push publishes there before an operator admits it. */
+async function admittedRelease(installed: string): Promise<string | null> {
+  const response = await net.fetch(links.version, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error(`Version check unavailable: HTTP ${response.status}`);
+  const { version } = computeDesktopReleaseSchema.parse(await response.json());
+  return version && newerComputeVersion(version, installed) ? version : null;
+}
+const manualUpdates = !(app.isPackaged && DESKTOP_SIGNED);
+const updates = new DesktopUpdates(manualUpdates ? 'manual' : 'automatic', app.getVersion(), {
+  check: manualUpdates ? () => admittedRelease(app.getVersion()) : async () => {
     const result = await autoUpdater.checkForUpdates();
     return result?.isUpdateAvailable ? result.updateInfo.version : null;
   },
@@ -69,7 +83,6 @@ const updates = new DesktopUpdates(app.isPackaged && DESKTOP_SIGNED, {
     catch (error) { quitting = false; throw error; }
   },
 });
-const links = { atoma: 'https://atoma.run/', docker: 'https://www.docker.com/products/docker-desktop/', updates: 'https://github.com/atoma-run/atoma/releases' };
 function send(command: ComputeDesktopCommand): Promise<void> {
   if (runtimeLost && command.action === 'disconnect') return Promise.reject(new Error('Workload stop remains unconfirmed'));
   if (!workerAlive && command.action === 'connect') startWorker();
@@ -146,7 +159,7 @@ else {
     ipcMain.handle('compute:command', async (event, input: unknown) => { authorize(event); const command = computeDesktopCommandSchema.parse(input);
       if (command.action === 'disconnect-idle' || updates.pending && !['refresh', 'resources', 'pause', 'stop', 'disconnect'].includes(command.action)) throw new Error('An update is waiting for work to finish');
       await send(command); });
-    ipcMain.handle('compute:open', async (event, input: unknown) => { authorize(event); const link = computeDesktopLinkSchema.parse(input); if (link === 'updates') { if (updates.snapshot().phase === 'unsupported') await shell.openExternal(links.updates); else await updates.action('check'); } else await shell.openExternal(links[link]); });
+    ipcMain.handle('compute:open', async (event, input: unknown) => { authorize(event); const link = computeDesktopLinkSchema.parse(input); if (link === 'updates') { const update = updates.snapshot(); if (!update.manual) await updates.action('check'); else await shell.openExternal(update.phase === 'available' && update.version ? releaseOf(update.version) : links.updates); } else await shell.openExternal(links[link]); });
     ipcMain.handle('compute:update-state', event => { authorize(event); return updates.snapshot(); });
     ipcMain.handle('compute:update', async (event, input: unknown) => { authorize(event); await updates.action(computeDesktopUpdateActionSchema.parse(input)); });
     autoUpdater.autoDownload = false; autoUpdater.autoInstallOnAppQuit = false; autoUpdater.allowDowngrade = false;
@@ -154,7 +167,7 @@ else {
     autoUpdater.on('download-progress', progress => updates.progress(progress.percent));
     autoUpdater.on('error', () => {
       if (updates.snapshot().phase === 'installing') quitting = false;
-      if (updates.snapshot().phase !== 'unsupported') updates.failed();
+      if (!updates.snapshot().manual) updates.failed();
     });
     trayIcons = createTrayIcons();
     tray = new Tray(trayIcons.idle); refreshTray();

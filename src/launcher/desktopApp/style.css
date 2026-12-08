@@ -46,3 +46,5 @@
   .resources-view .resource-row{padding:2px 0}
   .resources-view footer button{margin-block:0}
 }
+/* Same spacing as the web client's shared rule: the icon precedes the label, never touching it. */
+.gpu-button-icon{display:inline-block;flex:0 0 auto;margin-inline-end:6px;vertical-align:-2px;pointer-events:none}

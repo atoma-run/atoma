@@ -21,7 +21,8 @@ const mocks = await vi.hoisted(async () => {
     autoDownload: true, autoInstallOnAppQuit: true, allowDowngrade: true, channel: '',
   });
   const handlers = new Map<string, (event: unknown, input?: unknown) => unknown>();
-  return { app, worker, web, window, updater, handlers, power: new EventEmitter(), open: vi.fn(), trayImage: vi.fn(), trayTooltip: vi.fn() };
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ version: '0.4.42' }), { status: 200, headers: { 'content-type': 'application/json' } }));
+  return { app, worker, web, window, updater, handlers, fetch, power: new EventEmitter(), open: vi.fn(), trayImage: vi.fn(), trayTooltip: vi.fn() };
 });
 vi.mock('electron', () => ({
   app: mocks.app, BrowserWindow: class { constructor() { return mocks.window; } },
@@ -36,7 +37,7 @@ vi.mock('electron', () => ({
       },
     }),
     createFromBitmap: (bitmap: Buffer) => ({ toPNG: () => bitmap }),
-  }, powerMonitor: mocks.power, shell: { openExternal: mocks.open },
+  }, net: { fetch: mocks.fetch }, powerMonitor: mocks.power, shell: { openExternal: mocks.open },
   Tray: class { setImage = mocks.trayImage; setToolTip = mocks.trayTooltip; setContextMenu() {} on() {} destroy() {} }, utilityProcess: { fork: () => mocks.worker },
 }));
 vi.mock('electron-updater', () => ({ autoUpdater: mocks.updater }));
@@ -77,14 +78,33 @@ it('connects the signed main-process updater to authenticated IPC and waits for 
   expect(mocks.worker.kill).not.toHaveBeenCalled();
 });
 
-it('leaves unsigned previews on manual downloads without polling or installing', async () => {
+it('offers unsigned previews the newest version the server admits, opening that release, never installing', async () => {
   vi.stubGlobal('DESKTOP_SIGNED', false);
   await import('../src/launcher/desktopApp/main.js');
-  await vi.waitFor(() => expect(mocks.handlers.has('compute:update-state')).toBe(true));
-  expect(invoke('compute:update-state')).toMatchObject({ phase: 'unsupported' });
+  await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalledOnce());
+  expect(mocks.fetch.mock.calls[0]![0]).toBe('https://atoma.run/api/compute/desktop/version');
+  expect(mocks.fetch.mock.calls[0]![1]).toMatchObject({ redirect: 'error', cache: 'no-store' });
+  await vi.waitFor(() => expect(invoke('compute:update-state')).toEqual({ phase: 'available', manual: true, installed: '0.4.41', version: '0.4.42', percent: null }));
+  await invoke('compute:open', 'updates');
+  expect(mocks.open).toHaveBeenCalledWith('https://github.com/atoma-run/atoma/releases?q=0.4.42&expanded=true');
+  await invoke('compute:update', 'install'); expect(invoke('compute:update-state')).toMatchObject({ phase: 'available' });
+  await vi.advanceTimersByTimeAsync(4 * 60 * 60_000); expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  expect(mocks.updater.checkForUpdates).not.toHaveBeenCalled(); expect(mocks.updater.downloadUpdate).not.toHaveBeenCalled(); expect(mocks.updater.quitAndInstall).not.toHaveBeenCalled();
+  expect(mocks.worker.postMessage).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['the installed version', { status: 200, body: { version: '0.4.41' } }, 'current'],
+  ['an older version', { status: 200, body: { version: '0.4.9' } }, 'current'],
+  ['no admitted release', { status: 200, body: { version: null } }, 'current'],
+  ['an unavailable server', { status: 503, body: { error: 'deployment in progress' } }, 'error'],
+  ['a malformed reply', { status: 200, body: { version: 'https://example.com/installer' } }, 'error'],
+] as const)('keeps an unsigned preview without an offer when the server answers %s', async (_label, reply, phase) => {
+  vi.stubGlobal('DESKTOP_SIGNED', false);
+  mocks.fetch.mockImplementationOnce(async () => new Response(JSON.stringify(reply.body), { status: reply.status }));
+  await import('../src/launcher/desktopApp/main.js');
+  await vi.waitFor(() => expect(invoke('compute:update-state')).toMatchObject({ phase, version: null, installed: '0.4.41', manual: true }));
   await invoke('compute:open', 'updates'); expect(mocks.open).toHaveBeenCalledWith('https://github.com/atoma-run/atoma/releases');
-  await invoke('compute:update', 'install'); await vi.advanceTimersByTimeAsync(4 * 60 * 60_000);
-  expect(mocks.updater.checkForUpdates).not.toHaveBeenCalled(); expect(mocks.updater.quitAndInstall).not.toHaveBeenCalled();
 });
 
 it('switches between green and gray tray badges as readiness changes, including runtime loss', async () => {
