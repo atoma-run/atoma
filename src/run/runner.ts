@@ -281,6 +281,7 @@ function machineRunStats(
     discardedLessons: signals['discarded-lesson'],
     triggerRejections: signals['skill-trigger-rejected'],
     suiteDisputes: signals['suite-dispute'],
+    suiteStandstills: signals['suite-standstill'],
     cellBoundsWithheld: signals['cell-bound-withheld'],
     cellBoundsApplied: signals['cell-bound-applied'],
     landingReasons: [...landing],
@@ -1112,6 +1113,7 @@ async function startTaskInternal(
     'discarded-lesson': 0,
     'skill-trigger-rejected': 0,
     'suite-dispute': 0,
+    'suite-standstill': 0,
     'cell-bound-withheld': 0,
     'cell-bound-applied': 0,
   };

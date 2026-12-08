@@ -128,6 +128,15 @@ export const runStatsSchema = z.object({
    */
   suiteDisputes: countSchema.default(0),
   /**
+   * Parent-owned suites that failed with the same assertions on at least
+   * three runs over ONE version of the workspace, where the loop escalated
+   * (`taskSuiteStandstill`, 2026-12-08), once per suite per attempt. Counted
+   * apart from `suiteDisputes`, whose pre-registered meaning needs two
+   * versions. Detection only. Optional like `cellBoundsWithheld`: absent in
+   * epilogues written before it.
+   */
+  suiteStandstills: countSchema.optional(),
+  /**
    * The cell refusal bound (`L3Atom.MAX_CELL_PLAN_REFUSALS`) past its count:
    * withheld because the refusal cited a suite the plan carries as one no
    * correct implementation passes (`unsatisfiableSuites`, run 40c20c5d), or
@@ -180,6 +189,7 @@ export type RunStatSignal =
   | 'discarded-lesson'
   | 'skill-trigger-rejected'
   | 'suite-dispute'
+  | 'suite-standstill'
   | 'cell-bound-withheld'
   | 'cell-bound-applied';
 

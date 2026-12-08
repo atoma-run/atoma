@@ -488,7 +488,7 @@ export async function suiteDisputeReport(corpus: SuiteDisputeCorpus, rawArgs: un
         const list = occurrencesByDigest.get(entry.suiteDigest) ?? [];
         list.push({ ref, entry });
         occurrencesByDigest.set(entry.suiteDigest, list);
-      } else {
+      } else if (entry.type === 'later') {
         const list = laterByDigest.get(entry.suiteDigest) ?? [];
         list.push({ ref, entry });
         laterByDigest.set(entry.suiteDigest, list);

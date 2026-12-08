@@ -12,6 +12,7 @@ import { parentTestSuperseded } from '../contracts/parentTestRecord.js';
 import {
   SUITE_DISPUTE_LATER_PER_COUNT,
   suiteDisputeCountedEntry,
+  suiteDisputeStandstillEntry,
   suiteDisputeLaterEntry,
   type SuiteDisputeKey,
 } from '../contracts/suiteDisputeRecord.js';
@@ -342,6 +343,24 @@ export interface SuiteDispute {
  * When several failing sets qualify, the one that failed last is returned.
  */
 export function taskSuiteDispute(task: Pick<Task, 'acceptanceTests'>, observations: readonly HeldParentTestObservation[]): SuiteDispute | null {
+  return suiteFailingRepeat(task, observations, false);
+}
+
+/**
+ * A STANDSTILL (2026-12-08, measured only like a dispute): the task's own
+ * suite failed with one failing set on at least three observations of ONE
+ * version of the subject. A verification-only subtask changes nothing, so its
+ * suite's repeated failure never spans two versions and was never counted
+ * (run c2a237fd: five refusals on one assertion about a seed file, zero
+ * disputes). Weaker than a dispute on its own: a child that retries without
+ * changing anything under a CORRECT suite looks the same. Counted apart
+ * (`suiteStandstills`), so the pre-registered dispute count keeps its meaning.
+ */
+export function taskSuiteStandstill(task: Pick<Task, 'acceptanceTests'>, observations: readonly HeldParentTestObservation[]): SuiteDispute | null {
+  return suiteFailingRepeat(task, observations, true);
+}
+
+function suiteFailingRepeat(task: Pick<Task, 'acceptanceTests'>, observations: readonly HeldParentTestObservation[], standstill: boolean): SuiteDispute | null {
   if (!task.acceptanceTests) return null;
   const suiteDigest = parentTestSuiteDigest(task.acceptanceTests);
   const seen = new Set<unknown>();
@@ -361,7 +380,8 @@ export function taskSuiteDispute(task: Pick<Task, 'acceptanceTests'>, observatio
   let dispute: SuiteDispute | null = null;
   let last = -1;
   for (const [excerpt, group] of groups) {
-    if (group.observations < SUITE_DISPUTE_MIN_OBSERVATIONS || group.subjects.size < SUITE_DISPUTE_MIN_SUBJECTS || group.last < last) continue;
+    const subjectsFit = standstill ? group.subjects.size < SUITE_DISPUTE_MIN_SUBJECTS : group.subjects.size >= SUITE_DISPUTE_MIN_SUBJECTS;
+    if (group.observations < SUITE_DISPUTE_MIN_OBSERVATIONS || !subjectsFit || group.last < last) continue;
     dispute = { suiteDigest, excerpt, observations: group.observations, subjects: group.subjects.size };
     last = group.last;
   }
@@ -429,6 +449,34 @@ export function suiteDisputeWatch(
     ...(ctx.attempt !== undefined ? { attempt: ctx.attempt } : {}),
     ...(ctx.currentBranchId !== undefined ? { branchId: ctx.currentBranchId } : {}),
   });
+  /** Counts, logs and records a standstill, once per suite digest in the attempt. Nothing follows it. */
+  const standstill = (phase: string, failingChild: string): void => {
+    const still = taskSuiteStandstill(task, observed);
+    if (!still) return;
+    const memo = (ctx.mechanicalResultRejections ??= new Set<string>());
+    const key = `suite-standstill|${still.suiteDigest}`;
+    if (memo.has(key)) return;
+    memo.add(key);
+    ctx.recordRunStat?.('suite-standstill');
+    ctx.logger.warn(`[parent-tests] suite standstill: suite ${still.suiteDigest.slice(0, 16)} for ${JSON.stringify(task.description.slice(0, DISPUTE_TASK_CHARS))} ` +
+      `failed with the same assertions on ${still.observations} attempts over one version of the workspace (measured only; no model reads it)`);
+    const suite = task.acceptanceTests!;
+    record((recordSuiteDispute) => {
+      recordSuiteDispute(suiteDisputeStandstillEntry({
+        key: keyOf(still.suiteDigest),
+        owner: { name: owner.name, tier: owner.tier },
+        failingChild,
+        phase,
+        task: task.description,
+        suite,
+        excerpt: still.excerpt,
+        counts: { observations: still.observations, subjects: still.subjects },
+        observations: observed
+          .filter((observation) => observation.suiteDigest === still.suiteDigest)
+          .map((observation) => ({ observation, sameSet: sameSet(observation, still.excerpt) })),
+      }));
+    });
+  };
   return {
     observe(result) {
       // verifyParentTests appends this loop's own observation last.
@@ -453,7 +501,10 @@ export function suiteDisputeWatch(
     escalated({ phase, failingChild }) {
       try {
         const dispute = taskSuiteDispute(task, observed);
-        if (!dispute) return;
+        if (!dispute) {
+          standstill(phase, failingChild);
+          return;
+        }
         const memo = (ctx.mechanicalResultRejections ??= new Set<string>());
         const key = `suite-dispute|${dispute.suiteDigest}`;
         if (memo.has(key)) return;

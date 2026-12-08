@@ -809,6 +809,27 @@ holdout as long again; the variant touches the most fragile prompt surfaces; and
 034d176d shows the suite's author can be the tissue rather than the cell the
 loop sees, so the labelled units should decide where the fact goes.
 
+### A standstill: the same failing set on one version (2026-12-08)
+
+A dispute needs two versions of the subject. A verification-only subtask
+changes nothing, so its suite's repeated failure spans one version and was
+never counted. Run `c2a237fd` (2026-12-08): a cell's suite for such a subtask
+asserted that a seed data file has a field it does not have. Five executions
+that did the subtask correctly were refused on that one assertion, the run
+stats showed `suiteDisputes` 0, and the cell, taking the subtask over, added
+the field to the seed file so that its own test passed.
+
+Such a repeat is now counted where the loop escalates, as a STANDSTILL: one
+failing set on at least three observations of one subject digest. It has its
+own run stat (`suiteStandstills`) and its own entry type in the trace's
+`suiteDisputes` member (`standstill`, a counted entry's fields), so the
+pre-registered sequence of `counted` units, its report and its threshold are
+unchanged. A suite that later spans two versions is counted as a dispute too.
+No `later` entry follows a standstill. Like a dispute it routes nothing and
+reaches no model. It is the weaker signal of the two: a child that retries
+without changing anything under a correct suite looks the same, so no rule may
+be built on its count alone.
+
 ## An integration suite on the join subtask (2026-10-25)
 
 Run 40c20c5d's root plan (event ab1d0e64) prepared the workspace, ran a server

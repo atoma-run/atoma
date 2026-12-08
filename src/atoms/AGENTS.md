@@ -391,7 +391,7 @@ load-bearing.
   nothing. No carry-over to another task. [Protocol](../../docs/decisions/parent-owned-tests-2026-10-16.md).
 - A SUITE DISPUTE (`taskSuiteDispute`, measured only): the task's own suite failed with one failing set on 3+ runs over 2+
   `subjectDigest`s, looked for where the loop escalates. Counted once per suite per attempt (`suiteDisputes`), logged and recorded in the
-  trace for a [pre-registered](../../benchmark/suite-dispute-2026-10-17/PREREGISTRATION.md) classification; no routing, no text a run's models read ([decision](../../docs/decisions/parent-owned-tests-2026-10-16.md#a-suite-that-fails-the-same-way-on-every-implementation-measured-only)).
+  trace for a [pre-registered](../../benchmark/suite-dispute-2026-10-17/PREREGISTRATION.md) classification; no routing, no text a run's models read ([decision](../../docs/decisions/parent-owned-tests-2026-10-16.md#a-suite-that-fails-the-same-way-on-every-implementation-measured-only)). A STANDSTILL (`taskSuiteStandstill`, 2026-12-08, run c2a237fd) is the same on ONE `subjectDigest`, which a verification-only subtask never leaves: its own stat (`suiteStandstills`) and entry type, outside the pre-registered count, measured only.
 
 - One text states what a parent suite can run and how browser-only behaviour is proven
   (`PARENT_TEST_RUNNER_SCOPE`: a `validate_html` subtask, with the `dom-interaction` obligation for

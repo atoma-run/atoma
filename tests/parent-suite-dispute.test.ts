@@ -17,6 +17,7 @@ import {
   parentTestRejection,
   suiteDisputeWatch,
   taskSuiteDispute,
+  taskSuiteStandstill,
 } from '../src/core/parentTests.js';
 import {
   SUITE_DISPUTE_LATER_PER_COUNT,
@@ -24,6 +25,7 @@ import {
   type SuiteDisputeCounted,
   type SuiteDisputeEntry,
   type SuiteDisputeLater,
+  type SuiteDisputeStandstill,
 } from '../src/contracts/suiteDisputeRecord.js';
 import { snapshotProject } from '../src/tools/parentTests.js';
 import {
@@ -263,8 +265,12 @@ async function supervise(
   const failures = (onFailed.mock.calls as unknown as [Stand, string, Verdict | undefined][])
     .map(([child, reason, verdict]) => [child.name, reason, verdict?.reasoning]);
   const disputeWarning = (message: string): boolean => message.startsWith('[parent-tests] suite dispute');
-  return { result, stats, failures, branchOnEscalation, runs: tools.calls(), routing, reasonings, streakKeys,
-    warnings: warnings.filter(disputeWarning), otherWarnings: warnings.filter((message) => !disputeWarning(message)) };
+  const standstillWarning = (message: string): boolean => message.startsWith('[parent-tests] suite standstill');
+  // The standstill measure (2026-12-08) is read apart, so the dispute's own expectations stay as they were.
+  return { result, stats: stats.filter((signal) => signal !== 'suite-standstill'), standstillStats: stats.filter((signal) => signal === 'suite-standstill').length,
+    failures, branchOnEscalation, runs: tools.calls(), routing, reasonings, streakKeys,
+    warnings: warnings.filter(disputeWarning), standstillWarnings: warnings.filter(standstillWarning),
+    otherWarnings: warnings.filter((message) => !disputeWarning(message) && !standstillWarning(message)) };
 }
 
 const SPENT = ['a', 'a', 'a', 'b', 'c', 'd', 'e'];
@@ -342,16 +348,26 @@ describe('B3: surfacing in superviseLoop, routing unchanged', () => {
     expect(faulted.runs).toBe(control.runs);
     expect(faulted.result.spentLadder).toEqual(control.result.spentLadder);
     expect(faulted.stats.filter(signal => signal !== 'result-refusal')).toEqual(['escalation', 'escalation']);
-    expect(faulted.warnings).toEqual([expect.stringContaining('suite dispute detection failed; nothing counted: Error: memo unavailable')]);
+    // Once per escalation: the standstill look at the first, the dispute look at the second.
+    const fault = expect.stringContaining('suite dispute detection failed; nothing counted: Error: memo unavailable');
+    expect(faulted.warnings).toEqual([fault, fault]);
+    expect(faulted.standstillStats).toBe(0);
   });
 });
 
 /** What a recorder received, split by type and checked against the strict writer. */
 function recorded() {
   const entries: SuiteDisputeEntry[] = [];
+  const standstills: SuiteDisputeStandstill[] = [];
   return {
     entries,
-    record: (entry: SuiteDisputeEntry) => { entries.push(suiteDisputeEntrySchema.parse(entry)); },
+    standstills,
+    // Standstill entries are kept apart: `entries` is what the dispute measurement reads.
+    record: (entry: SuiteDisputeEntry) => {
+      const parsed = suiteDisputeEntrySchema.parse(entry);
+      if (parsed.type === 'standstill') standstills.push(parsed);
+      else entries.push(parsed);
+    },
     counted: () => entries.filter((entry): entry is SuiteDisputeCounted => entry.type === 'counted'),
     later: () => entries.filter((entry): entry is SuiteDisputeLater => entry.type === 'later'),
   };
@@ -427,10 +443,12 @@ describe('B5: the record, for the measurement (2026-10-17)', () => {
     expect(faulted.result.spentLadder).toEqual(control.result.spentLadder);
     expect(faulted.stats).toEqual(control.stats);
     expect(faulted.otherWarnings).toEqual(control.otherWarnings);
-    expect(faulted.warnings[0]).toBe(control.warnings[0]);
-    expect(faulted.warnings.slice(1)).toEqual([expect.stringContaining('suite dispute record not written; nothing else changes: Error: trace unavailable')]);
+    const unwritten = expect.stringContaining('suite dispute record not written; nothing else changes: Error: trace unavailable');
+    // The standstill's record at the first escalation, then the count's own line and its record.
+    expect(faulted.warnings).toEqual([unwritten, control.warnings[0], unwritten]);
+    expect(faulted.standstillStats).toBe(control.standstillStats);
     // A count whose record failed is followed by no later entry.
-    expect(thrown).toEqual(['counted']);
+    expect(thrown).toEqual(['standstill', 'counted']);
   });
 
   it('records at most eight later verifications per count', () => {
@@ -669,5 +687,68 @@ describe('B4: older records and replies', () => {
     const [row] = summarizeParentTests({ parentTests: [persisted] }, { rows: 12, requirementChars: 300, detailsChars: 600, detailRows: 6 }).observations;
     expect(parentTestRowSchema.strict().safeParse(row).success).toBe(true);
     expect(row).not.toHaveProperty('subjectDigest');
+  });
+});
+
+/**
+ * Run c2a237fd (2026-12-08): a cell's suite asserted a field a seed file does
+ * not have, on a verification-only subtask. Five correct executions were
+ * refused on that one assertion over ONE version of the workspace; a dispute
+ * needs two, so nothing was counted, and the cell then edited the seed file.
+ */
+describe('B6: a standstill, the same failing set on one version (2026-12-08)', () => {
+  it('is three failures with one failing set on one version, and never a dispute', () => {
+    const still = [failed('a'), failed('a'), failed('a')];
+    expect(taskSuiteDispute(TASK, still)).toBeNull();
+    expect(taskSuiteStandstill(TASK, still)).toMatchObject({ suiteDigest: DIGEST, observations: 3, subjects: 1 });
+    // Two versions is a dispute's ground, not a standstill's.
+    expect(taskSuiteStandstill(TASK, [failed('a'), failed('a'), failed('b')])).toBeNull();
+    expect(taskSuiteStandstill(TASK, [failed('a'), failed('a')])).toBeNull();
+    expect(taskSuiteStandstill(TASK, [failed('a'), failed('a', OTHER_DETAILS), failed('a')])).toBeNull();
+    // A worker that names no version cannot say the workspace stood still.
+    expect(taskSuiteStandstill(TASK, [failed(undefined), failed(undefined), failed(undefined)])).toBeNull();
+    expect(taskSuiteStandstill({}, still)).toBeNull();
+  });
+
+  it('is counted, logged and recorded once where the loop escalates, under its own stat and entry type, and changes nothing else', async () => {
+    const record = recorded();
+    const still = await supervise(SPENT.map(() => 'a'), undefined, record.record);
+    const older = await supervise(SPENT.map(() => undefined));
+    expect(still.routing).toEqual(older.routing);
+    expect(still.reasonings).toEqual(older.reasonings);
+    expect(still.failures).toEqual(older.failures);
+    expect(still.runs).toBe(older.runs);
+    expect(still.otherWarnings).toEqual(older.otherWarnings);
+    expect(still.result.spentLadder).toEqual(older.result.spentLadder);
+    // Two escalations over the same suite: one count.
+    expect(still.standstillStats).toBe(1);
+    expect(older.standstillStats).toBe(0);
+    expect(still.stats).not.toContain('suite-dispute');
+    expect(still.warnings).toEqual([]);
+    expect(still.standstillWarnings).toEqual([expect.stringContaining(`suite standstill: suite ${DIGEST.slice(0, 16)} for "${TASK.description}"`)]);
+    expect(still.standstillWarnings[0]).toContain('on 3 attempts over one version of the workspace');
+    expect(record.entries).toEqual([]);
+    expect(record.standstills).toEqual([expect.objectContaining({
+      type: 'standstill', suiteDigest: DIGEST, owner: { name: 'Cell', tier: 2 }, failingChild: 'Molecule', phase: 'repeat',
+      task: TASK.description, suite: SUITE, counts: { observations: 3, subjects: 1 },
+    })]);
+    expect(record.standstills[0]!.observations.map((observation) => [observation.subjectDigest, observation.sameSet])).toEqual([['a', true], ['a', true], ['a', true]]);
+  });
+
+  it('leaves the dispute count as it was: a suite that later spans two versions is counted there too', async () => {
+    const record = recorded();
+    const disputed = await supervise(SPENT, undefined, record.record);
+    expect(disputed.standstillStats).toBe(1);
+    expect(disputed.stats.filter((signal) => signal === 'suite-dispute')).toHaveLength(1);
+    expect(record.counted()).toHaveLength(1);
+    expect(record.standstills).toHaveLength(1);
+    // No later entry follows a standstill: the one here follows the count.
+    expect(record.later().every((entry) => entry.countId === record.counted()[0]!.id)).toBe(true);
+  });
+
+  it('is counted once per attempt', async () => {
+    const attempt = new Set<string>();
+    expect((await supervise(SPENT.map(() => 'a'), attempt)).standstillStats).toBe(1);
+    expect((await supervise(SPENT.map(() => 'a'), attempt)).standstillStats).toBe(0);
   });
 });

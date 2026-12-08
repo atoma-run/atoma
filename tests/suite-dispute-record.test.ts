@@ -14,6 +14,7 @@ import {
   suiteDisputeCountedSchema,
   suiteDisputeEntrySchema,
   suiteDisputeLaterEntry,
+  suiteDisputeStandstillEntry,
   type SuiteDisputeEntry,
 } from '../src/contracts/suiteDisputeRecord.js';
 import { parentTestSuiteDigest, type ParentTestSuite } from '../src/contracts/parentTests.js';
@@ -68,6 +69,23 @@ describe('the writer', () => {
     // An observation keeps no details and no child output: only what classifies it.
     expect(Object.keys(entry.observations[0]!).sort()).toEqual(
       ['cause', 'failed', 'observedAt', 'passed', 'sameSet', 'skipped', 'status', 'subjectDigest', 'workspaceDigest']);
+  });
+
+  it('writes a standstill as a counted entry under its own type, which both readers keep apart from a count', () => {
+    const base = counted({ counts: { observations: 3, subjects: 1 } });
+    const { type: _type, ...fields } = base;
+    const entry = suiteDisputeStandstillEntry({
+      key: { id: base.id, at: base.at, attempt: 1, branchId: 'lane-1', suiteDigest: DIGEST },
+      owner: { name: 'Cell', tier: 2 }, failingChild: 'Molecule', phase: 'repeat', task: 'add numbers', suite: SUITE,
+      excerpt: base.excerpt, counts: { observations: 3, subjects: 1 },
+      observations: ['a', 'a', 'a'].map((subject) => ({ observation: observation(subject), sameSet: true })),
+    });
+    expect(entry).toMatchObject({ ...fields, type: 'standstill', observations: expect.any(Array) });
+    expect(suiteDisputeEntrySchema.parse(entry)).toEqual(entry);
+    expect(suiteDisputeCountedSchema.safeParse(entry).success).toBe(false);
+    const read = readSuiteDisputeEntries([entry, base]);
+    expect(read.malformed).toBe(0);
+    expect(read.entries.map((item) => item.type)).toEqual(['standstill', 'counted']);
   });
 
   it('bounds what a real dispute can make long, instead of refusing it', () => {

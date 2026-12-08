@@ -97,6 +97,19 @@ export const suiteDisputeCountedSchema = z.object({
 }).strict();
 export type SuiteDisputeCounted = z.infer<typeof suiteDisputeCountedSchema>;
 
+/**
+ * A STANDSTILL (2026-12-08): the same record for a suite that failed with one
+ * failing set on at least three observations of ONE version of the subject,
+ * which `counted` never sees since it needs two. Run c2a237fd's cell asserted
+ * a field a seed file does not have, on a verification-only subtask: five
+ * correct executions were refused on it, nothing was counted, and the cell
+ * then edited the seed file. Its own entry type and its own run stat
+ * (`suiteStandstills`), so the pre-registered sequence of `counted` units is
+ * untouched: the report reads `counted` and `later` only. No `later` follows it.
+ */
+export const suiteDisputeStandstillSchema = suiteDisputeCountedSchema.extend({ type: z.literal('standstill') }).strict();
+export type SuiteDisputeStandstill = z.infer<typeof suiteDisputeStandstillSchema>;
+
 export const suiteDisputeLaterSchema = z.object({
   ...keyShape,
   type: z.literal('later'),
@@ -107,7 +120,7 @@ export const suiteDisputeLaterSchema = z.object({
 }).strict();
 export type SuiteDisputeLater = z.infer<typeof suiteDisputeLaterSchema>;
 
-export const suiteDisputeEntrySchema = z.discriminatedUnion('type', [suiteDisputeCountedSchema, suiteDisputeLaterSchema]);
+export const suiteDisputeEntrySchema = z.discriminatedUnion('type', [suiteDisputeCountedSchema, suiteDisputeStandstillSchema, suiteDisputeLaterSchema]);
 export type SuiteDisputeEntry = z.infer<typeof suiteDisputeEntrySchema>;
 
 /** What the builders take for an observation: the held shape, details included. */
@@ -180,6 +193,11 @@ export function suiteDisputeCountedEntry(input: {
     counts: { observations: input.counts.observations, subjects: input.counts.subjects },
     observations: input.observations.slice(-SUITE_DISPUTE_OBSERVATIONS).map(({ observation, sameSet }) => observationOf(observation, sameSet)),
   });
+}
+
+/** The strict writer of a standstill entry: a counted entry's fields under its own type. */
+export function suiteDisputeStandstillEntry(input: Parameters<typeof suiteDisputeCountedEntry>[0]): SuiteDisputeStandstill {
+  return suiteDisputeStandstillSchema.parse({ ...suiteDisputeCountedEntry(input), type: 'standstill' });
 }
 
 /** The strict writer of a later entry. */
@@ -266,6 +284,9 @@ export const suiteDisputeCountedReaderSchema = z.object({
 });
 export type SuiteDisputeCountedRead = z.infer<typeof suiteDisputeCountedReaderSchema>;
 
+export const suiteDisputeStandstillReaderSchema = suiteDisputeCountedReaderSchema.extend({ type: z.literal('standstill') });
+export type SuiteDisputeStandstillRead = z.infer<typeof suiteDisputeStandstillReaderSchema>;
+
 export const suiteDisputeLaterReaderSchema = z.object({
   ...keyReaderShape,
   type: z.literal('later'),
@@ -275,7 +296,7 @@ export const suiteDisputeLaterReaderSchema = z.object({
 });
 export type SuiteDisputeLaterRead = z.infer<typeof suiteDisputeLaterReaderSchema>;
 
-export const suiteDisputeEntryReaderSchema = z.discriminatedUnion('type', [suiteDisputeCountedReaderSchema, suiteDisputeLaterReaderSchema]);
+export const suiteDisputeEntryReaderSchema = z.discriminatedUnion('type', [suiteDisputeCountedReaderSchema, suiteDisputeStandstillReaderSchema, suiteDisputeLaterReaderSchema]);
 export type SuiteDisputeEntryRead = z.infer<typeof suiteDisputeEntryReaderSchema>;
 
 /**
