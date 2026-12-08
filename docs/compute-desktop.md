@@ -132,7 +132,10 @@ teardown; it never interrupts an active run. Keep the application open while
 waiting. **Postpone update** cancels the pending installation and leaves new
 runs paused; enable them again in Activity when ready. Account pairing and
 resource settings are kept. Resources also offers a manual update check.
-Unsigned previews explain that a manual download is required and link to releases.
+Unsigned previews never install updates themselves. They show their installed
+version and ask the server for the newest version it admits
+(`/api/compute/desktop/version`); when that one is newer, they say so and open its
+release for a manual download. A published but unadmitted version is never offered.
 
 CI adds its workflow run number to the package patch version for the native
 installer (for example, `0.4.0` with run 42 becomes `0.4.42`). All architectures
