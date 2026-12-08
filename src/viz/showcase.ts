@@ -51,6 +51,16 @@ export function servesShowcaseHome(input: {
 export const SHOWCASE_TITLE_MAX = 80;
 export const SHOWCASE_ANSWER_MAX = 8_000;
 export const SHOWCASE_FILES_MAX = 12;
+
+/**
+ * A build output directory: `dist`, or `dist-<name>` (`dist-web`), at any
+ * depth. Its files are generated from the sources listed beside them, and
+ * hashed bundle names (`dist/assets/main-d5fJuHAu.js`) took the card's few
+ * slots from the work itself (owner, 2026-12-08).
+ */
+export function isBuildOutput(filePath: string): boolean {
+  return filePath.split('/').slice(0, -1).some((segment) => /^dist(?:-|$)/i.test(segment));
+}
 /**
  * How long a built showcase is reused: the page is public, the store is not a
  * CDN. It also bounds how long a revoked flag, a lost ownership or a newly
@@ -151,7 +161,7 @@ function episodeOf(run: ProjectRun, english?: RunEnglish): ShowcaseEpisode {
   // tree: none of those names is something this run delivered.
   const textDelivery = run.artifactManifest?.delivery === 'text';
   const files = (textDelivery ? [] : run.artifactManifest?.files ?? [])
-    .filter((file) => !path.posix.basename(file.path).startsWith('.'))
+    .filter((file) => !path.posix.basename(file.path).startsWith('.') && !isBuildOutput(file.path))
     .slice(0, SHOWCASE_FILES_MAX)
     .map((file) => ({ path: file.path, size: file.size }));
   const translated = english && isTranslated(english) ? english : null;

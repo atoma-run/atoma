@@ -17,6 +17,7 @@ import { RUN_ENGLISH_MAX_ATTEMPTS, RUN_ENGLISH_UNDETERMINED, RUN_ENGLISH_VERSION
 import type { RunEnglishInput, RunEnglishWritten } from '../src/projects/runEnglish.js';
 import { platformEventInputSchema, type PlatformEventInput } from '../src/contracts/platformEvents.js';
 import {
+  isBuildOutput,
   buildShowcase,
   classifyShowcase,
   createShowcaseSource,
@@ -830,6 +831,19 @@ describe('classification and grouping', () => {
     clock += SHOWCASE_TTL_MS + 1;
     source.entries();
     expect(calls).toHaveLength(2);
+  });
+
+  it('lists no build output, and still reads the kind from every delivered file', () => {
+    const w = world();
+    seedRun(w, w.admin, { goal: 'Build the report page', files: [
+      'README.md', 'dist/assets/main-d5fJuHAu.js', 'dist/index.html', 'dist-web/index.html',
+      'packages/app/dist/server.js', 'src/report.ts', 'distribution/notes.md', 'dist.config.ts',
+    ] });
+    const [entry] = createShowcaseSource(w.store, () => 1_000).entries();
+    expect(entry?.kind).toBe('software');
+    expect(entry?.episodes[0]?.files.map((file) => file.path).sort()).toEqual(['README.md', 'dist.config.ts', 'distribution/notes.md', 'src/report.ts']);
+    expect([isBuildOutput('dist/index.html'), isBuildOutput('Dist-Web/a.css'), isBuildOutput('a/dist/b.js'),
+      isBuildOutput('dist'), isBuildOutput('distribution/x'), isBuildOutput('src/dist.ts')]).toEqual([true, true, true, false, false, false]);
   });
 
   it('lists no file for a text answer over an existing repository', () => {
