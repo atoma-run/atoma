@@ -25,6 +25,9 @@ export const AUDIT_EXCEPTIONS = [
       // Reported by the audit on 2026-12-05 and added on the owner's word that day: a
       // third memory exhaustion at extraction, past maxDecompressionRatio, fixed in tar 8 only.
       'GHSA-9239-v992-p74f',
+      // Reported by the audit on 2026-12-08 and added on the owner's word that day: two more
+      // quadratic memory exhaustions in async extraction through deep symlink linkpaths, fixed in tar 8 only.
+      'GHSA-5qxq-cgm8-6j7r', 'GHSA-343g-5v7x-x325',
     ],
     reason: 'Every tar 7 release is flagged and all but one fix exist only in tar 8, whose extract returns a promise, not a stream. '
       + 'node-gyp and app-builder-lib still require ^7.5.7 and node-gyp pipes the header download into it, so an override to 8 breaks native rebuilds. '
