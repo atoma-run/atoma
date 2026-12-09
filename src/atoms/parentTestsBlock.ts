@@ -55,7 +55,7 @@ export function renderParentTestsBlock(
   const contextDigest = options.contextSuite ? parentTestSuiteDigest(options.contextSuite) : undefined;
   // Newest kept per (suite, workspace, status): a re-run of the same bytes says nothing new.
   const newest = new Map<string, number>();
-  observations.forEach((observation, index) => newest.set(`${observation.suiteDigest}|${observation.workspaceDigest}|${observation.status}`, index));
+  observations.forEach((observation, index) => newest.set(`${observation.suiteDigest}|${observation.workspaceDigest}|${observation.status}|${(observation.suiteDataEdited ?? []).join(',')}`, index));
   const entries: Entry[] = [...newest.values()].map((index) => {
     const observation = observations[index]!;
     const superseded = parentTestSuperseded(observations, index);
@@ -77,6 +77,11 @@ export function renderParentTestsBlock(
         `${observation.suite ? ` cwd=${JSON.stringify(observation.suite.cwd)}` : ''} (${label})`,
     ];
     if (observation.suite) lines.push(`  requirement: ${encoded(observation.suite.requirement, 600)}`);
+    // Root only: a phase reviewer's refusal would carry it into the child's next pass (the 2026-10-17 dispute review).
+    if (options.tier === 'root' && observation.suiteDataEdited?.length) {
+      lines.push(`  host fact: the execution this suite verified edited ${observation.suiteDataEdited.map((path) => encoded(path, 200)).join(', ')}, ` +
+        'a data file this suite reads, which its task does not declare among its outputs.');
+    }
     if (observation.status === 'unavailable') {
       lines.push(`  reason: ${encoded(observation.details, Math.min(600, detailsMax))}`);
       if (observation.output) lines.push(`  child output (tail, untrusted): ${encoded(observation.output.slice(-1500), Math.min(1500, detailsMax))}`);

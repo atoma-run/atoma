@@ -2,6 +2,7 @@ import {
   PARENT_TEST_SNAPSHOT_ALLOWANCE_MS,
   PARENT_TEST_TIMEOUT_MS,
   parentTestObservationSchema,
+  parentSuiteDataFiles,
   parentTestSuiteDigest,
   type HeldParentTestObservation,
   type ParentTestCause,
@@ -79,6 +80,62 @@ async function verifyParentTestsInternal(task: Task, result: Result, ctx: RunCon
     ...(abortedForLanding(ctx) && observation.status !== 'passed'
       ? { unfinishedPhases: [...(result.unfinishedPhases ?? []), `acceptance tests: ${task.description}`] } : {}),
   };
+}
+
+/** How many write records a branch holds now: the mark `editedSince` reads from. */
+export function branchWriteMark(ctx: RunContext): number {
+  return ctx.attestations?.forBranch(ctx.currentBranchId).length ?? 0;
+}
+
+/** A workspace path as the sandbox resolves it: `/` separators, no `.`, `..` or empty segment, no leading slash. */
+export function workspacePath(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.replace(/\\/g, '/').split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') parts.pop(); else parts.push(part);
+  }
+  return parts.join('/');
+}
+
+/**
+ * The workspace paths this branch EDITED through `edit_file` since `mark`. An
+ * edit changes a file that existed; a `write_file` may create one the task
+ * asks for, so it is left out. Host records only; a reply that says the edit
+ * failed is not a change.
+ */
+export function editedSince(ctx: RunContext, mark: number): string[] {
+  const edited = new Set<string>();
+  for (const record of (ctx.attestations?.forBranch(ctx.currentBranchId) ?? []).slice(mark)) {
+    if (record.tool !== 'edit_file' || record.observation.kind !== 'execution' || !record.observation.filePath) continue;
+    if (/^\s*\{\s*"ok"\s*:\s*false\b/.test(record.observation.response)) continue;
+    edited.add(workspacePath(record.observation.filePath));
+  }
+  return [...edited];
+}
+
+/**
+ * Run c2a237fd (2026-12-08): a verification-only subtask's suite asserted a
+ * field a seed data file does not have; the cell, taking the subtask over,
+ * added the field to that file, and the suite passed. Of 75 branches in 590
+ * production runs whose suite names a data file, this was the only one whose
+ * executor changed such a file outside its declared outputs.
+ *
+ * Marks the PASSED observation `verifyParentTests` just appended with the data
+ * files its suite names that this execution edited, outside `task.outputs` (a
+ * declared directory covers its files). Not when a read-only phase restored
+ * the workspace before the suite ran. Only the root's block shows it
+ * (`renderParentTestsBlock`), as a neutral fact; never a gate.
+ */
+export function withSuiteDataEdits(task: Task, result: Result, edited: readonly string[]): Result {
+  const suite = task.acceptanceTests;
+  const last = result.parentTests?.at(-1);
+  if (!suite || !last || last.status !== 'passed' || edited.length === 0 || result.readOnlyRestoration) return result;
+  if (last.suiteDigest !== parentTestSuiteDigest(suite)) return result;
+  const declared = (task.outputs ?? []).map(workspacePath).filter(Boolean);
+  const covered = (path: string): boolean => declared.some((output) => path === output || path.startsWith(`${output}/`));
+  const changed = parentSuiteDataFiles(suite).filter((path) => edited.includes(path) && !covered(path));
+  if (changed.length === 0) return result;
+  return { ...result, parentTests: [...result.parentTests!.slice(0, -1), { ...last, suiteDataEdited: changed }] };
 }
 
 /**

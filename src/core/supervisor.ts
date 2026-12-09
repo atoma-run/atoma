@@ -1,5 +1,5 @@
 import { executionHistoryIds } from './executionHistory.js';
-import { markParentTestsJudged, suiteDisputeWatch, verifyParentTests, withParentTestConsequences } from './parentTests.js';
+import { branchWriteMark, editedSince, markParentTestsJudged, suiteDisputeWatch, verifyParentTests, withParentTestConsequences, withSuiteDataEdits } from './parentTests.js';
 import { EscalationSignal, PlanParseError, ValidationError, EvidenceReviewError } from './errors.js';
 import { planBase, type Atom, type PlanBase, type Supervisor } from './atom.js';
 import type {
@@ -271,8 +271,12 @@ export async function superviseLoop<C extends Atom>(
   // workspace is counted, logged and recorded for the trace; no model reads it
   // and it changes no step of this loop (src/core/parentTests.ts).
   const disputes = suiteDisputeWatch(task, ctx, { name: parent.name, tier: parent.tier });
-  const run = async (execute: () => Promise<Result>): Promise<Result> =>
-    disputes.observe(await verifyParentTests(task, await (hooks.aroundExecute ? hooks.aroundExecute(execute) : execute()), ctx));
+  const run = async (execute: () => Promise<Result>): Promise<Result> => {
+    const mark = branchWriteMark(ctx);
+    const executed = await (hooks.aroundExecute ? hooks.aroundExecute(execute) : execute());
+    const edited = editedSince(ctx, mark);
+    return disputes.observe(withSuiteDataEdits(task, await verifyParentTests(task, executed, ctx), edited));
+  };
   // One-shot branch retry: when a branchOnEscalation hook returns a fresh
   // child instance, we run ONE more full supervise cycle with it (resetting
   // the iteration counters and rejection-streak trackers) before giving up

@@ -830,6 +830,32 @@ reaches no model. It is the weaker signal of the two: a child that retries
 without changing anything under a correct suite looks the same, so no rule may
 be built on its count alone.
 
+
+### A pass on data the execution edited (2026-12-09)
+
+In run `c2a237fd` the cell that took a verification-only subtask over added
+the field its own suite asserted to a seed data file, and the suite passed;
+the root accepted the delivery with that file changed. Over 590 production
+runs, 75 branches had a suite naming a data file by literal path; in one, this
+one, did the execution edit such a file outside the subtask's `outputs`.
+
+`superviseLoop` now marks a PASSED observation with the data files its suite
+names (JSON, CSV, text, XML, YAML; configuration excluded) that the verified
+execution changed through `edit_file` in its own branch, outside the task's
+`outputs` (a declared directory covers its files), unless a read-only phase
+restored the workspace before the suite ran. Only the root's parent-tests
+block shows it, as a neutral host fact with no instruction.
+
+Why this may reach a model when a dispute may not: a dispute is the host's
+guess that a suite is wrong, and its line invited children under correct
+suites to contest them. This is an observed write and an observed pass,
+stated as such, shown to the one reviewer that accepts the delivery; no phase
+reviewer reads it, so no refusal carries it into a child's next pass.
+Limits: a `write_file` overwrite is not counted (it may create a file the
+task asks for); writes by a cell's molecules under a tissue's suite sit in
+their own branches and are not seen; the mark is not persisted, so a resumed
+run's completed phases lose it.
+
 ## An integration suite on the join subtask (2026-10-25)
 
 Run 40c20c5d's root plan (event ab1d0e64) prepared the workspace, ran a server

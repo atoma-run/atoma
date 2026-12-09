@@ -150,7 +150,44 @@ export type ParentTestObservation = z.infer<typeof parentTestObservationSchema>;
  * when core records it; neither is ever parsed from a worker reply: the wire
  * schema is strict and has no such key.
  */
-export type HeldParentTestObservation = ParentTestObservation & { readonly judged?: true; readonly observedAt?: number };
+export type HeldParentTestObservation = ParentTestObservation & {
+  readonly judged?: true;
+  readonly observedAt?: number;
+  /**
+   * Host fact (2026-12-08): data files this suite names by literal path that the
+   * execution it verified changed, outside the files its task declares. Set by
+   * core when it has the execution's writes; never parsed from a worker reply.
+   */
+  readonly suiteDataEdited?: readonly string[];
+};
+
+const SUITE_DATA_LITERAL = /['"`]((?:\.{1,2}\/)?[\w@.\-/]+\.(?:json|csv|tsv|txt|xml|ya?ml|ndjson))['"`]/g;
+const SUITE_DATA_CONFIG = /(^|\/)(package(-lock)?\.json|tsconfig[\w.-]*\.json|[\w.-]*\.config\.\w+|\.atoma-[\w.-]+)$/;
+/** A workspace path as written: no leading `./`, no `..` segment left unresolved. */
+function suiteDataPath(cwd: string, literal: string): string | undefined {
+  const parts: string[] = [];
+  for (const part of `${cwd}/${literal}`.replace(/\\/g, '/').split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') { if (parts.length === 0) return undefined; parts.pop(); continue; }
+    parts.push(part);
+  }
+  return parts.length ? parts.join('/') : undefined;
+}
+
+/**
+ * The data files a parent suite names by literal path (a JSON, CSV, text, XML
+ * or YAML file, read or imported), as workspace paths resolved from its cwd.
+ * Configuration (package.json, tsconfig, *.config.*) and host files are left
+ * out. Text in comments counts too: this only selects which writes to name.
+ */
+export function parentSuiteDataFiles(suite: ParentTestSuite): string[] {
+  const found = new Set<string>();
+  for (const match of suite.source.matchAll(SUITE_DATA_LITERAL)) {
+    const path = suiteDataPath(suite.cwd, match[1]!);
+    if (path && !SUITE_DATA_CONFIG.test(path)) found.add(path);
+  }
+  return [...found].sort();
+}
 
 /** What a persisted run keeps of an observation: no suite source, no child output. */
 export function persistedParentTests(observations: readonly HeldParentTestObservation[]): PersistedParentTestObservation[] {
