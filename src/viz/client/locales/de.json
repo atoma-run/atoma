@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "Wartet auf den zugehörigen Computer: Atoma Compute ist dort nicht verbunden. Der run startet automatisch, sobald Atoma Compute geöffnet und verbunden ist.",
   "projects.runWaiting.compute.not-accepting": "Wartet auf den zugehörigen Computer: Atoma Compute ist dort pausiert. Der run startet automatisch, sobald es wieder Arbeit annimmt.",
   "projects.runWaiting.compute.busy": "Wartet auf den zugehörigen Computer, der gerade einen anderen run ausführt. Dieser run startet automatisch, wenn der andere beendet ist.",
-  "projects.runWaiting.compute.access-unavailable": "Wartet auf einen Computer, für den der Zugriff entzogen wurde. Brechen Sie diesen run ab und wählen Sie in den Projekteinstellungen einen anderen Computer aus."
+  "projects.runWaiting.compute.access-unavailable": "Wartet auf einen Computer, für den der Zugriff entzogen wurde. Brechen Sie diesen run ab und wählen Sie in den Projekteinstellungen einen anderen Computer aus.",
+  "assistant.readRunFiles_one": "{{count}} Datei",
+  "assistant.readRunFiles_other": "{{count}} Dateien",
+  "assistant.readRunsLoading": "Die Details dieser Runs werden geladen, bevor Sie sie genehmigen können.",
+  "assistant.readRunsUnavailable": "Die Details dieser Runs konnten nicht geladen werden. Laden Sie die Seite neu, um sie zu genehmigen.",
+  "assistant.proposalReplaced": "Dieser Vorschlag wurde gerade geändert. Lesen Sie ihn, bevor Sie ihn genehmigen."
 }

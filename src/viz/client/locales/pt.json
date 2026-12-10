@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "À espera do respetivo computador: o Atoma Compute não está ligado nesse computador. O run inicia-se automaticamente assim que estiver aberto e ligado.",
   "projects.runWaiting.compute.not-accepting": "À espera do respetivo computador: o Atoma Compute está em pausa nesse computador. O run inicia-se automaticamente quando voltar a aceitar trabalhos.",
   "projects.runWaiting.compute.busy": "À espera do respetivo computador, que está a executar outro run. Este run inicia-se automaticamente quando o outro terminar.",
-  "projects.runWaiting.compute.access-unavailable": "À espera de um computador cujo acesso foi revogado. Cancele este run e escolha outro nas configurações do projeto."
+  "projects.runWaiting.compute.access-unavailable": "À espera de um computador cujo acesso foi revogado. Cancele este run e escolha outro nas configurações do projeto.",
+  "assistant.readRunFiles_one": "{{count}} ficheiro",
+  "assistant.readRunFiles_other": "{{count}} ficheiros",
+  "assistant.readRunsLoading": "A carregar os detalhes destes runs antes de poder aprovar.",
+  "assistant.readRunsUnavailable": "Não foi possível carregar os detalhes destes runs. Recarregue a página para aprovar.",
+  "assistant.proposalReplaced": "Esta proposta acabou de ser alterada. Leia-a antes de aprovar."
 }

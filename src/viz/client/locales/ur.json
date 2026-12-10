@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "اپنے کمپیوٹر کا انتظار ہے: وہاں Atoma Compute منسلک نہیں ہے۔ اس کے کھلنے اور منسلک ہونے پر run خود بخود شروع ہو جائے گا۔",
   "projects.runWaiting.compute.not-accepting": "اپنے کمپیوٹر کا انتظار ہے: وہاں Atoma Compute موقوف ہے۔ جب یہ دوبارہ کام قبول کرنے لگے گا تو run خود بخود شروع ہو جائے گا۔",
   "projects.runWaiting.compute.busy": "اپنے کمپیوٹر کا انتظار ہے، جو ایک اور run چلا رہا ہے۔ اس run کے ختم ہونے پر یہ run خود بخود شروع ہو جائے گا۔",
-  "projects.runWaiting.compute.access-unavailable": "ایسے کمپیوٹر کا انتظار ہے جس تک رسائی واپس لے لی گئی ہے۔ اس run کو منسوخ کریں اور پروجیکٹ کی ترتیبات میں کوئی دوسرا کمپیوٹر منتخب کریں۔"
+  "projects.runWaiting.compute.access-unavailable": "ایسے کمپیوٹر کا انتظار ہے جس تک رسائی واپس لے لی گئی ہے۔ اس run کو منسوخ کریں اور پروجیکٹ کی ترتیبات میں کوئی دوسرا کمپیوٹر منتخب کریں۔",
+  "assistant.readRunFiles_one": "{{count}} فائل",
+  "assistant.readRunFiles_other": "{{count}} فائلیں",
+  "assistant.readRunsLoading": "منظوری دینے سے پہلے ان runs کی تفصیلات لوڈ ہو رہی ہیں۔",
+  "assistant.readRunsUnavailable": "ان runs کی تفصیلات لوڈ نہیں ہو سکیں۔ منظوری دینے کے لیے صفحہ دوبارہ لوڈ کریں۔",
+  "assistant.proposalReplaced": "یہ تجویز ابھی تبدیل ہوئی ہے۔ منظوری دینے سے پہلے اسے پڑھیں۔"
 }

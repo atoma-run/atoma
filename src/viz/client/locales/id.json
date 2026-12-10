@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "Menunggu komputernya: Atoma Compute tidak terhubung di sana. run akan dimulai secara otomatis setelah Atoma Compute dibuka dan terhubung.",
   "projects.runWaiting.compute.not-accepting": "Menunggu komputernya: Atoma Compute dijeda di sana. run akan dimulai secara otomatis setelah Atoma Compute kembali menerima pekerjaan.",
   "projects.runWaiting.compute.busy": "Menunggu komputernya yang sedang menjalankan run lain. run ini akan dimulai secara otomatis setelah run tersebut selesai.",
-  "projects.runWaiting.compute.access-unavailable": "Menunggu komputer yang aksesnya telah dicabut. Batalkan run ini dan pilih komputer lain di pengaturan Proyek."
+  "projects.runWaiting.compute.access-unavailable": "Menunggu komputer yang aksesnya telah dicabut. Batalkan run ini dan pilih komputer lain di pengaturan Proyek.",
+  "assistant.readRunFiles_one": "{{count}} file",
+  "assistant.readRunFiles_other": "{{count}} file",
+  "assistant.readRunsLoading": "Memuat detail run ini sebelum Anda dapat menyetujui.",
+  "assistant.readRunsUnavailable": "Detail run ini tidak dapat dimuat. Muat ulang halaman untuk menyetujui.",
+  "assistant.proposalReplaced": "Proposal ini baru saja berubah. Baca sebelum menyetujui."
 }

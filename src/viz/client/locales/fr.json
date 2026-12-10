@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "En attente de son ordinateur : Atoma Compute n’y est pas connecté. Le run démarre automatiquement dès qu’il est ouvert et connecté.",
   "projects.runWaiting.compute.not-accepting": "En attente de son ordinateur : Atoma Compute y est en pause. Le run démarre automatiquement dès qu’il accepte à nouveau du travail.",
   "projects.runWaiting.compute.busy": "En attente de son ordinateur, qui exécute un autre run. Ce run démarre automatiquement lorsque l’autre se termine.",
-  "projects.runWaiting.compute.access-unavailable": "En attente d’un ordinateur dont l’accès a été retiré. Annule ce run et choisis un autre ordinateur dans les paramètres du projet."
+  "projects.runWaiting.compute.access-unavailable": "En attente d’un ordinateur dont l’accès a été retiré. Annule ce run et choisis un autre ordinateur dans les paramètres du projet.",
+  "assistant.readRunFiles_one": "{{count}} fichier",
+  "assistant.readRunFiles_other": "{{count}} fichiers",
+  "assistant.readRunsLoading": "Chargement des détails de ces runs avant que tu puisses approuver.",
+  "assistant.readRunsUnavailable": "Impossible de charger les détails de ces runs. Recharge la page pour approuver.",
+  "assistant.proposalReplaced": "Cette proposition vient de changer. Lis-la avant d’approuver."
 }

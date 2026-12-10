@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "コンピューターを待機中：そのコンピューターではAtoma Computeが接続されていません。開いて接続されると、runは自動的に開始します。",
   "projects.runWaiting.compute.not-accepting": "コンピューターを待機中：そのコンピューターではAtoma Computeが一時停止しています。再び処理を受け付けると、runは自動的に開始します。",
   "projects.runWaiting.compute.busy": "別のrunを実行中のコンピューターを待機しています。そのrunが終了すると、このrunは自動的に開始します。",
-  "projects.runWaiting.compute.access-unavailable": "アクセス権が取り消されたコンピューターを待機しています。このrunをキャンセルし、プロジェクト設定で別のコンピューターを選択してください。"
+  "projects.runWaiting.compute.access-unavailable": "アクセス権が取り消されたコンピューターを待機しています。このrunをキャンセルし、プロジェクト設定で別のコンピューターを選択してください。",
+  "assistant.readRunFiles_one": "{{count}}ファイル",
+  "assistant.readRunFiles_other": "{{count}}ファイル",
+  "assistant.readRunsLoading": "承認できるようになる前に、これらのrunの詳細を読み込んでいます。",
+  "assistant.readRunsUnavailable": "これらのrunの詳細を読み込めませんでした。承認するにはページを再読み込みしてください。",
+  "assistant.proposalReplaced": "この提案は変更されたばかりです。承認する前に確認してください。"
 }

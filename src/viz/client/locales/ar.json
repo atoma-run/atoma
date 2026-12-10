@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "في انتظار حاسوبه: Atoma Compute غير متصل عليه. يبدأ run تلقائيًا بمجرد فتحه واتصاله.",
   "projects.runWaiting.compute.not-accepting": "في انتظار حاسوبه: Atoma Compute متوقف مؤقتًا عليه. يبدأ run تلقائيًا بمجرد أن يقبل العمل مجددًا.",
   "projects.runWaiting.compute.busy": "في انتظار حاسوبه الذي ينفّذ run آخر. يبدأ run الحالي تلقائيًا عند انتهاء الآخر.",
-  "projects.runWaiting.compute.access-unavailable": "في انتظار حاسوب سُحب حق الوصول إليه. ألغِ run الحالي واختر حاسوبًا آخر في إعدادات المشروع."
+  "projects.runWaiting.compute.access-unavailable": "في انتظار حاسوب سُحب حق الوصول إليه. ألغِ run الحالي واختر حاسوبًا آخر في إعدادات المشروع.",
+  "assistant.readRunFiles_one": "{{count}} ملف",
+  "assistant.readRunFiles_other": "عدد الملفات: {{count}}",
+  "assistant.readRunsLoading": "جارٍ تحميل تفاصيل عناصر run هذه قبل أن تتمكن من الموافقة.",
+  "assistant.readRunsUnavailable": "تعذّر تحميل تفاصيل عناصر run هذه. أعد تحميل الصفحة للموافقة.",
+  "assistant.proposalReplaced": "تغيّر هذا الاقتراح للتو. اقرأه قبل الموافقة عليه."
 }

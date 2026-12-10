@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "এর কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে: সেখানে Atoma Compute সংযুক্ত নেই। এটি খোলা ও সংযুক্ত হলে run নিজে থেকেই শুরু হবে।",
   "projects.runWaiting.compute.not-accepting": "এর কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে: সেখানে Atoma Compute বিরত আছে। এটি আবার কাজ গ্রহণ করলে run নিজে থেকেই শুরু হবে।",
   "projects.runWaiting.compute.busy": "এর কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে, যা অন্য একটি run চালাচ্ছে। সেটি শেষ হলে এই run নিজে থেকেই শুরু হবে।",
-  "projects.runWaiting.compute.access-unavailable": "এমন একটি কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে, যার প্রবেশাধিকার প্রত্যাহার করা হয়েছে। এই run বাতিল করুন এবং প্রজেক্ট সেটিংসে অন্য একটি কম্পিউটার বেছে নিন।"
+  "projects.runWaiting.compute.access-unavailable": "এমন একটি কম্পিউটারের জন্য অপেক্ষা করা হচ্ছে, যার প্রবেশাধিকার প্রত্যাহার করা হয়েছে। এই run বাতিল করুন এবং প্রজেক্ট সেটিংসে অন্য একটি কম্পিউটার বেছে নিন।",
+  "assistant.readRunFiles_one": "{{count}}টি ফাইল",
+  "assistant.readRunFiles_other": "{{count}}টি ফাইল",
+  "assistant.readRunsLoading": "আপনি অনুমোদন করার আগে এই runগুলোর বিস্তারিত তথ্য লোড করা হচ্ছে।",
+  "assistant.readRunsUnavailable": "এই runগুলোর বিস্তারিত তথ্য লোড করা যায়নি। অনুমোদন করতে পৃষ্ঠাটি আবার লোড করুন।",
+  "assistant.proposalReplaced": "এই প্রস্তাবটি এইমাত্র পরিবর্তিত হয়েছে। অনুমোদনের আগে এটি পড়ুন।"
 }

@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "Ожидание назначенного компьютера: Atoma Compute на нём не подключён. run запустится автоматически, когда Atoma Compute будет открыт и подключён.",
   "projects.runWaiting.compute.not-accepting": "Ожидание назначенного компьютера: Atoma Compute на нём приостановлен. run запустится автоматически, когда Atoma Compute снова начнёт принимать задания.",
   "projects.runWaiting.compute.busy": "Ожидание назначенного компьютера, на котором выполняется другой run. Этот run запустится автоматически после его завершения.",
-  "projects.runWaiting.compute.access-unavailable": "Ожидание компьютера, доступ к которому был отозван. Отмените этот run и выберите другой компьютер в настройках проекта."
+  "projects.runWaiting.compute.access-unavailable": "Ожидание компьютера, доступ к которому был отозван. Отмените этот run и выберите другой компьютер в настройках проекта.",
+  "assistant.readRunFiles_one": "{{count}} файл",
+  "assistant.readRunFiles_other": "Файлов: {{count}}",
+  "assistant.readRunsLoading": "Загружаются подробные сведения об этих run. После этого вы сможете их подтвердить.",
+  "assistant.readRunsUnavailable": "Не удалось загрузить подробные сведения об этих run. Чтобы подтвердить их, перезагрузите страницу.",
+  "assistant.proposalReplaced": "Это предложение только что изменилось. Прочитайте его перед подтверждением."
 }

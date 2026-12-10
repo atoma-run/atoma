@@ -2899,5 +2899,10 @@
   "projects.runWaiting.compute.disconnected": "正在等待其电脑：该电脑上的 Atoma Compute 未连接。打开并连接后，run 将自动开始。",
   "projects.runWaiting.compute.not-accepting": "正在等待其电脑：该电脑上的 Atoma Compute 已暂停。再次接受工作后，run 将自动开始。",
   "projects.runWaiting.compute.busy": "正在等待其电脑，该电脑正在执行另一个 run。另一个 run 结束后，此 run 将自动开始。",
-  "projects.runWaiting.compute.access-unavailable": "正在等待一台访问权限已被撤销的电脑。请取消此 run，并在项目设置中选择另一台电脑。"
+  "projects.runWaiting.compute.access-unavailable": "正在等待一台访问权限已被撤销的电脑。请取消此 run，并在项目设置中选择另一台电脑。",
+  "assistant.readRunFiles_one": "{{count}}个文件",
+  "assistant.readRunFiles_other": "{{count}}个文件",
+  "assistant.readRunsLoading": "正在加载这些run的详细信息，加载完成后方可批准。",
+  "assistant.readRunsUnavailable": "无法加载这些run的详细信息。请重新加载页面后再批准。",
+  "assistant.proposalReplaced": "此提案刚刚发生变更。请阅读后再批准。"
 }
