@@ -239,30 +239,61 @@ it('confirms the displayed proposal id and version without allowing browser-auth
   expect(request).toHaveBeenCalledTimes(1);
 });
 
-it('lists a proposal\'s read runs from the cached run list, an unknown one by its id, and echoes them on Approve', async () => {
+it('lists a proposal\'s read runs by their host facts then their title, and echoes them on Approve', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-10-17T12:00:00.000Z'));
-  const known = 'b4c281b5-6022-4ccd-a1eb-d69c5c0165ce', unknown = 'f0e1d2c3-6022-4ccd-a1eb-d69c5c0165ce';
-  const runs = vi.spyOn(api, 'projectRuns').mockResolvedValue([{ projectRunId: known, projectId, goal: 'Restore the collector',
-    title: 'Release stuck resume lock', status: 'delivered', traceId: 'trace-1', costUsd: 0.19, durationS: 576, error: null,
-    createdAt: '2026-10-17T10:40:31.129Z', endedAt: '2026-10-17T10:50:09.924Z', publication: null }]);
+  const known = 'b4c281b5-6022-4ccd-a1eb-d69c5c0165ce', other = 'f0e1d2c3-6022-4ccd-a1eb-d69c5c0165ce';
+  const row = (projectRunId: string, title: string) => ({ projectRunId, projectId, goal: 'Restore the collector', title, status: 'delivered' as const,
+    traceId: 'trace-1', costUsd: 0.19, durationS: 576, error: null, createdAt: '2026-10-17T10:40:31.129Z', endedAt: '2026-10-17T10:50:09.924Z', publication: null,
+    artifactManifest: { files: [{ path: 'a.js' }, { path: 'b.js' }] } as never });
+  const runs = vi.spyOn(api, 'projectRuns').mockResolvedValue([row(known, 'Release stuck resume lock'), row(other, '1a2b3c4d · delivered · 2 days ago')]);
   const data = view();
   data.conversation.version = 3;
   data.conversation.proposal = { id: proposalId, state: 'pending', action: { kind: 'start_run', projectId,
-    goal: 'Restore browser/collect.js to its earlier bytes', acceptanceCriteria: [], readRunIds: [known, unknown] } };
+    goal: 'Restore browser/collect.js to its earlier bytes', acceptanceCriteria: [], readRunIds: [known, other] } };
   const request = vi.spyOn(api, 'assistantRequest').mockResolvedValue({ ...data, conversation: { ...data.conversation, proposal: null, version: 4 } });
   panel(data);
   const card = await screen.findByRole('article', { name: 'For your approval' });
   expect(within(card).getByText('Reads the saved files of these 2 earlier runs')).toBeVisible();
   expect(within(card).getByText('The run gets copies to read, restore from or compare with; they are never delivered or published.')).toBeVisible();
   const [first, second] = within(card).getAllByRole('listitem');
-  await waitFor(() => expect(first).toHaveTextContent('Release stuck resume lock · b4c281b5 · delivered · an hour ago'));
+  await waitFor(() => expect(first).toHaveTextContent(/^Run #\d+ b4c281b5 · delivered · an hour ago · 2 files · “Release stuck resume lock”$/));
   expect(within(first!).getByText('an hour ago')).toHaveAttribute('dateTime', '2026-10-17T10:50:09.924Z');
-  expect(second).toHaveTextContent(/^f0e1d2c3$/);
+  // A title written to look like another run's facts comes after the real ones, quoted.
+  expect(second).toHaveTextContent(/^Run #\d+ f0e1d2c3 · delivered · an hour ago · 2 files · “1a2b3c4d · delivered · 2 days ago”$/);
   expect(runs).toHaveBeenCalledWith(projectId);
   await userEvent.click(screen.getByRole('button', { name: 'Approve and start run' }));
   expect(request).toHaveBeenCalledWith({ kind: 'confirm', version: 3, projectId: null, proposalId, requestId: expect.any(String),
-    readRunIds: [known, unknown] });
+    readRunIds: [known, other] });
+});
+
+// Review 2026-12-10: a read run the client could only see as an id was approvable.
+it('keeps Approve disabled while a read run cannot be named, and says why', async () => {
+  const known = 'b4c281b5-6022-4ccd-a1eb-d69c5c0165ce', unknown = 'f0e1d2c3-6022-4ccd-a1eb-d69c5c0165ce';
+  const proposalOf = (readRunIds: string[]) => ({ id: proposalId, state: 'pending' as const, action: { kind: 'start_run' as const, projectId,
+    goal: 'Restore browser/collect.js', acceptanceCriteria: [], readRunIds } });
+  const request = vi.spyOn(api, 'assistantRequest');
+  let release!: (rows: never[]) => void;
+  vi.spyOn(api, 'projectRuns').mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+  const data = view();
+  data.conversation.proposal = proposalOf([known]);
+  const loading = panel(data);
+  const approve = await screen.findByRole('button', { name: 'Approve and start run' });
+  expect(approve).toBeDisabled();
+  expect(screen.getByText('Loading the details of these runs before you can approve.')).toBeVisible();
+  release([]);
+  // Loaded, and the run is not in the list: still not approvable.
+  expect(await screen.findByText('The details of these runs could not be loaded. Reload the page to approve.')).toBeVisible();
+  expect(approve).toBeDisabled();
+  await userEvent.click(approve);
+  expect(request).not.toHaveBeenCalled();
+  loading.unmount();
+  vi.spyOn(api, 'projectRuns').mockRejectedValueOnce(new Error('offline'));
+  const failed = view();
+  failed.conversation.proposal = proposalOf([unknown]);
+  panel(failed);
+  expect(await screen.findByText('The details of these runs could not be loaded. Reload the page to approve.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Approve and start run' })).toBeDisabled();
 });
 
 it('names one read run in the singular and reads no run list for a proposal without any', async () => {
@@ -995,4 +1026,22 @@ it('numbers a live run from the full history and omits unknown numbers', async (
   panel(data, 'alice:org-b', projectId, null, numberedHistory());
   expect(await screen.findByRole('button', { name: translate('en', 'assistant.followRun') })).toBeVisible();
   expect(screen.queryByText(/^Run #/)).not.toBeInTheDocument();
+});
+
+// Review 2026-12-10: the conversation is polled, so the card can change under the pointer between reading and clicking.
+it('holds Approve for a moment and says so when the proposal shown is replaced by another', async () => {
+  const data = view();
+  data.conversation.proposal = { id: proposalId, state: 'pending', action: { kind: 'start_run', projectId, goal: 'First goal', acceptanceCriteria: [] } };
+  const { client } = panel(data);
+  const approve = await screen.findByRole('button', { name: 'Approve and start run' });
+  expect(approve).toBeEnabled();
+  const replaced = view();
+  replaced.conversation.proposal = { id: '6f1e3f3c-0c2a-4d36-9a4b-2b1d6a0f0b11', state: 'pending', action: { kind: 'start_run', projectId, goal: 'Second goal', acceptanceCriteria: [] } };
+  vi.spyOn(api, 'assistant').mockResolvedValue(replaced);
+  await client.invalidateQueries();
+  expect(await screen.findByText('Second goal')).toBeVisible();
+  expect(screen.getByText('This proposal just changed. Read it before approving.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Approve and start run' })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Approve and start run' })).toBeEnabled(), { timeout: 3_000 });
+  expect(screen.queryByText('This proposal just changed. Read it before approving.')).not.toBeInTheDocument();
 });

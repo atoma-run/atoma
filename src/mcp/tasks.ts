@@ -339,7 +339,7 @@ export const OPERATOR_RUN_INPUT = {
 };
 
 export const PROJECT_RUN_INPUT = {
-  conversationApproval: conversationApprovalSchema.optional().describe('Confirm the exact saved shared proposal after explicit client approval: restate its goal, acceptanceCriteria and readRunIds unchanged. Use task augmentation; the receipt is shared with Atoma.'),
+  conversationApproval: conversationApprovalSchema.optional().describe('Confirm the exact saved shared proposal after explicit client approval: restate its goal, acceptanceCriteria and readRunIds unchanged. Before asking for that approval, name each read run to the person by its title and end date (atoma_project_readiness selectableRuns) and say its saved files are copied for the run to read. Use task augmentation; the receipt is shared with Atoma.'),
   projectId: z.string().min(1),
   goal: z.string().min(1).max(MAX_GOAL_CHARS).optional().describe('Required for a new run; omitted for a rerun, which re-asks its origin’s goal.'),
   idempotencyKey: idempotencyKeySchema.optional().describe('Opaque ASCII token, one per intended run: the same key returns that run, so use a new one for a new run.'),

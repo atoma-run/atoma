@@ -61,6 +61,8 @@ function interleave<M extends { at: string }>(messages: readonly M[],
 }
 
 const resultCardId = (runId: string) => `assistant-result-${runId}`;
+/** How long Approve waits after the shown proposal was replaced by another one. */
+export const PROPOSAL_SETTLE_MS = 1_500;
 
 /** One deployment of the project, told by Atoma: which accepted version went online and where it stands. */
 function DeploymentLineView({ line, projectId, locale, t, onRun, number }: { line: DeploymentLine; projectId: string; locale: string; number: number | null;
@@ -202,6 +204,20 @@ export function AssistantPanel({ scopeKey, projectId, locale, externalAgentGuide
   // Their titles come from the run list the open project already polls: the same cache entry, no polling of its own.
   const projectRuns = useQuery({ queryKey: ['viz', 'project', readRunsProjectId, 'runs'],
     queryFn: () => api.projectRuns(readRunsProjectId!), enabled: readRunIds.length > 0 && readRunsProjectId !== null, staleTime: 5_000 });
+  // Consent is to the runs the client can recognise: Approve waits until every read run is listed by title (review 2026-12-10).
+  const readRunsResolved = readRunIds.length === 0 ||
+    (projectRuns.isSuccess && readRunIds.every(runId => projectRuns.data.some(row => row.projectRunId === runId)));
+  // A proposal replaced under the pointer (the conversation is polled) is not the one read: Approve waits a moment and says so.
+  const [proposalShown, setProposalShown] = useState<{ id: string | null; settled: boolean }>({ id: null, settled: true });
+  useEffect(() => {
+    const id = proposal?.id ?? null;
+    if (id !== proposalShown.id) setProposalShown({ id, settled: !(proposalShown.id !== null && id !== null) });
+  }, [proposal?.id, proposalShown.id]);
+  useEffect(() => {
+    if (proposalShown.settled) return;
+    const timer = setTimeout(() => setProposalShown(current => ({ ...current, settled: true })), PROPOSAL_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [proposalShown]);
   const numberFor = (target: AssistantRun) => target.projectId === projectId
     ? projectRunNumber(projectRunRows, target.runId) : null;
   const shownRun = query.data?.run ?? null;
@@ -277,6 +293,7 @@ export function AssistantPanel({ scopeKey, projectId, locale, externalAgentGuide
   }, [fitContents]);
 
   async function submit(kind: 'message' | 'confirm') {
+    if (kind === 'confirm' && (!readRunsResolved || !proposalShown.settled)) return;
     if (!conversation || waiting || (kind === 'message' && (runInProgress || !canSend || !draft.trim()))) return;
     const previous = pending.current;
     const request: AssistantRequest = previous && previous.kind === kind &&
@@ -424,15 +441,21 @@ export function AssistantPanel({ scopeKey, projectId, locale, externalAgentGuide
               const run = projectRuns.data?.find(row => row.projectRunId === runId);
               const at = run ? run.endedAt ?? run.createdAt : null;
               const number = projectRunNumber(projectRuns.data ?? [], runId);
-              // An id the cached list does not hold shows alone; a title is model text, never markup.
-              return <li key={runId}>{number !== null ? <><RunNumber number={number} t={t} />{' '}</> : null}{run?.title ? <>{run.title} · </> : null}<code>{runId.slice(0, 8)}</code>
+              const files = run?.artifactManifest ? run.artifactManifest.files.length : null;
+              // The host's facts first, the title last in its own quoted span: a title is model text, never markup,
+              // and cannot pass for another run's id, status or date (review 2026-12-10).
+              return <li key={runId}>{number !== null ? <><RunNumber number={number} t={t} />{' '}</> : null}<code>{runId.slice(0, 8)}</code>
                 {run ? <> · {t(`projects.runStatus.${run.status}`)}</> : null}
-                {at ? <> · <RelativeTime at={at} locale={locale} t={t} /></> : null}</li>;
+                {at ? <> · <RelativeTime at={at} locale={locale} t={t} /></> : null}
+                {files !== null ? <> · {t('assistant.readRunFiles', { count: files })}</> : null}
+                {run?.title ? <> · <span className="gpu-assistant-read-run-title">“{run.title}”</span></> : null}</li>;
             })}</ul>
+            {!readRunsResolved ? <p role="status">{t(projectRuns.isPending ? 'assistant.readRunsLoading' : 'assistant.readRunsUnavailable')}</p> : null}
           </div> : null}
           <p>{t('assistant.runCostNotice')}</p></>}
         <p>{t('assistant.reviseHint')}</p>
-        {proposal.state === 'pending' ? <button className="gpu-assistant-primary" disabled={waiting}
+        {proposal.state === 'pending' && !proposalShown.settled ? <p role="status">{t('assistant.proposalReplaced')}</p> : null}
+        {proposal.state === 'pending' ? <button className="gpu-assistant-primary" disabled={waiting || !readRunsResolved || !proposalShown.settled}
           onClick={() => void submit('confirm')}>{t(proposal.action.kind === 'create_project' ? 'assistant.create' : 'assistant.launch')}</button>
           : <p role="status">{t(waiting ? 'assistant.working' : 'assistant.uncertain')}</p>}
       </article> : null}

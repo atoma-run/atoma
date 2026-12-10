@@ -3130,8 +3130,22 @@ try {
           inGuide: logBox.top >= guideBox.top - 1 && logBox.bottom <= guideBox.bottom + 1,
           reachable: buttonBox.top >= logBox.top - 1 && buttonBox.bottom <= logBox.bottom + 1 };
       });
-      if (readRunsCard.items.length !== 2 || !/^Run #1 Deliver the smoke app · eeeeeeee · delivered · /.test(readRunsCard.items[0])
+      // The host's facts first, the model-written title last in quotes; a run the list does not hold shows by its id alone.
+      if (readRunsCard.items.length !== 2 || !/^Run #1 eeeeeeee · delivered · .+ · “Deliver the smoke app”$/.test(readRunsCard.items[0])
         || readRunsCard.items[1] !== 'ffffffff') throw new Error(`Read-runs card lists ${JSON.stringify(readRunsCard.items)}`);
+      // Review 2026-12-10: a read run the client can only see as an id is not approvable.
+      const unnamed = await accountPage.evaluate(() => {
+        const card = document.querySelector('.gpu-assistant-proposal');
+        const button = [...card.querySelectorAll('button')].find(node => node.textContent === 'Approve and start run');
+        return { disabled: button.disabled, said: card.textContent.includes('could not be loaded') };
+      });
+      if (!unnamed.disabled || !unnamed.said) throw new Error(`An unnamed read run was approvable: ${JSON.stringify(unnamed)}`);
+      stubs[projectRunsPath].push({ ...stubs[projectRunsPath][1], projectRunId: readRunIds[1], title: 'Second delivered run' });
+      await accountPage.setViewport({ width: 528, height: 800, deviceScaleFactor: 2 });
+      await reopenProjectByDeepLink('Read-runs proposal missing after its runs were listed');
+      await accountPage.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
+      await accountPage.waitForFunction(() => [...document.querySelectorAll('.gpu-assistant-proposal button')]
+        .some(button => button.textContent === 'Approve and start run' && !button.disabled), { timeout: READY_TIMEOUT_MS });
       if (!readRunsCard.fits || !readRunsCard.inGuide || !readRunsCard.reachable) {
         await accountPage.screenshot({ path: '/tmp/atoma-assistant-read-runs-failure.png' });
         throw new Error(`Read-runs card layout: ${JSON.stringify(readRunsCard)}`);
@@ -3146,6 +3160,7 @@ try {
       if (confirmation?.kind !== 'confirm' || JSON.stringify(confirmation.readRunIds) !== JSON.stringify(readRunIds)) {
         throw new Error(`Approve did not echo the displayed read runs: ${JSON.stringify(assistantPosts)}`);
       }
+      stubs[projectRunsPath].pop();
       delete stubs[projectRunsPath][1].title;
       stubs['/api/assistant'] = originalAssistant;
       await accountPage.setViewport({ width: 528, height: 800, deviceScaleFactor: 2 });

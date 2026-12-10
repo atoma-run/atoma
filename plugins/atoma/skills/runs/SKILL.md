@@ -59,6 +59,10 @@ stable UUID `requestId`. Never implicitly export an entire private conversation.
 A proposal can be prepared there for the person to confirm in Atoma. Omit
 `proposal` to preserve it; use null only when deliberately withdrawing it.
 
+Before asking for that approval, name each read run in the proposal to the
+person by its title and end date (`atoma_project_readiness` lists them under
+`selectableRuns`) and say that its saved files are copied for the run to read.
+
 After explicit approval of the exact saved proposal, use the existing
 `atoma_project_create` or task-enabled `atoma_run_start`, copying its action
 unchanged, its `readRunIds` included, and supplying `conversationApproval`:
