@@ -50,7 +50,7 @@ import { demoteAfter, promoteThreshold, shouldTrustType, trustThreshold } from '
 import { supervisorDirPath, verdictsDirPath } from '../supervisor/paths.js';
 import { supervisorVerdictSchema, type VerdictMeta } from '../contracts/supervisorVerdict.js';
 import { assessShareability } from '../skills/shareability.js';
-import { computeFrictionRows, extractFrictionEvents } from '../viz/friction.js';
+import { computeFrictionRows, extractFrictionEvents, familyMapFromCsvText } from '../viz/friction.js';
 import type { FrictionEvent } from '../viz/friction.js';
 import type { VizRun, VizTierModels } from '../viz/trace.js';
 import { taxonomyForTier } from '../core/taxonomy.js';
@@ -59,6 +59,8 @@ import { wallClockAttribution, type TimingEvent } from './traceTiming.js';
 
 /** Default number of newest traces a scan considers, mirroring `npm run friction`. */
 const DEFAULT_TRACE_WINDOW = 20;
+/** The burn-in CSV naming each trace's task family, cwd-relative like `npm run friction`'s default. */
+const FRICTION_FAMILY_CSV = 'burnin/results.csv';
 
 /**
  * A bounded excerpt cap for anything that embeds model-authored text. A trace
@@ -92,27 +94,6 @@ function newestTraceFiles(dir: string, last: number): string[] {
     .sort((a, b) => b.mtime - a.mtime)
     .slice(0, Math.max(1, last))
     .map((x) => x.f);
-}
-
-/** trace filename → family, from the burn-in CSV. Tolerant, header-driven. */
-function familyMapFromCsv(csvPath: string): Map<string, string> {
-  const map = new Map<string, string>();
-  if (!existsSync(csvPath)) return map;
-  const lines = readFileSync(csvPath, 'utf8')
-    .split('\n')
-    .filter((l) => l.trim());
-  if (lines.length < 2) return map;
-  const header = lines[0]!.split(',').map((h) => h.trim());
-  const familyIdx = header.indexOf('family');
-  const traceIdx = header.indexOf('trace');
-  if (familyIdx < 0 || traceIdx < 0) return map;
-  for (const line of lines.slice(1)) {
-    const cols = line.split(',');
-    const trace = cols[traceIdx]?.trim();
-    const family = cols[familyIdx]?.trim();
-    if (trace && family) map.set(trace, family);
-  }
-  return map;
 }
 
 /* ------------------------------------------------------------------ registry */
@@ -719,7 +700,9 @@ export function friction(opts: { last?: number; tier?: 'hard' | 'soft' | 'all' }
     parsed++;
     events.push(...extractFrictionEvents(run, f));
   }
-  const rows = computeFrictionRows(events, familyMapFromCsv('burnin/results.csv'));
+  const rows = computeFrictionRows(events, familyMapFromCsvText(
+    existsSync(FRICTION_FAMILY_CSV) ? readFileSync(FRICTION_FAMILY_CSV, 'utf8') : ''
+  ));
   const want = opts.tier ?? 'all';
   return {
     runsDir: dir,

@@ -27,6 +27,7 @@ import type { VizRun } from '../viz/trace.js';
 import {
   computeFrictionRows,
   extractFrictionEvents,
+  familyMapFromCsvText,
   type FrictionEvent,
   type FrictionRow,
 } from '../viz/friction.js';
@@ -38,25 +39,6 @@ usage:
   npm run friction [-- --dir <runsDir>] [--csv <burninCsv>] [--last <n>] [--tier hard|soft|all]
 
 defaults: --dir \${ATOMA_RUNS_DIR:-./runs} · --csv burnin/results.csv · --last 20 · --tier all`);
-}
-
-/** trace filename → family, from the burn-in CSV (header-driven, tolerant). */
-function familyMapFromCsv(csvPath: string): Map<string, string> {
-  const map = new Map<string, string>();
-  if (!existsSync(csvPath)) return map;
-  const lines = readFileSync(csvPath, 'utf8').split('\n').filter((l) => l.trim());
-  if (lines.length < 2) return map;
-  const header = lines[0]!.split(',').map((h) => h.trim());
-  const familyIdx = header.indexOf('family');
-  const traceIdx = header.indexOf('trace');
-  if (familyIdx < 0 || traceIdx < 0) return map;
-  for (const line of lines.slice(1)) {
-    const cols = line.split(',');
-    const trace = cols[traceIdx]?.trim();
-    const family = cols[familyIdx]?.trim();
-    if (trace && family) map.set(trace, family);
-  }
-  return map;
 }
 
 /**
@@ -135,7 +117,7 @@ function main(): void {
     events.push(...extractFrictionEvents(run, f));
   }
 
-  const rows = computeFrictionRows(events, familyMapFromCsv(csv));
+  const rows = computeFrictionRows(events, familyMapFromCsvText(existsSync(csv) ? readFileSync(csv, 'utf8') : ''));
   const hard = rows.filter((r) => r.severity === 'hard');
   const soft = rows.filter((r) => r.severity === 'soft');
 

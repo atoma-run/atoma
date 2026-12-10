@@ -1,10 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   frictionSignature,
   extractFrictionEvents,
   computeFrictionRows,
+  familyMapFromCsvText,
   runWasApproved,
 } from '../src/viz/friction.js';
+import { friction } from '../src/mcp/readers.js';
 import type { VizRun } from '../src/viz/trace.js';
 
 /**
@@ -137,5 +143,73 @@ describe('runWasApproved', () => {
     expect(runWasApproved(rej)).toBe(false);
     const appr = run([{ id: 'v', ts: 1, kind: 'llm', role: 'validate-plan', response: '{"approved": true}' }]);
     expect(runWasApproved(appr)).toBe(true);
+  });
+});
+
+describe('familyMapFromCsvText — the burn-in CSV parser both reports share', () => {
+  it('reads trace → family by header name, in any column order, trimming cells', () => {
+    const csv = 'id, trace ,cost,family\n1, a.json ,0.1, http \n2,b.json,0.2,cli\n';
+    expect([...familyMapFromCsvText(csv)]).toEqual([
+      ['a.json', 'http'],
+      ['b.json', 'cli'],
+    ]);
+  });
+
+  it('skips blank lines and rows with an empty trace or family', () => {
+    const csv = 'trace,family\n\na.json,http\n,cli\nc.json,\n   \n';
+    expect([...familyMapFromCsvText(csv)]).toEqual([['a.json', 'http']]);
+  });
+
+  it('is empty for an absent file, a header alone, or a header missing either column', () => {
+    expect(familyMapFromCsvText('').size).toBe(0);
+    expect(familyMapFromCsvText('trace,family\n').size).toBe(0);
+    expect(familyMapFromCsvText('trace,cost\na.json,1\n').size).toBe(0);
+    expect(familyMapFromCsvText('family,cost\nhttp,1\n').size).toBe(0);
+  });
+});
+
+describe('friction family attribution through both production readers', () => {
+  const cwd = process.cwd();
+  const savedRuns = process.env['ATOMA_RUNS_DIR'];
+  let root: string | undefined;
+
+  afterEach(() => {
+    process.chdir(cwd);
+    if (savedRuns === undefined) delete process.env['ATOMA_RUNS_DIR'];
+    else process.env['ATOMA_RUNS_DIR'] = savedRuns;
+    if (root) rmSync(root, { recursive: true, force: true });
+    root = undefined;
+  });
+
+  function fixture(): { runs: string; csv: string } {
+    root = mkdtempSync(join(tmpdir(), 'atoma-friction-family-'));
+    const runs = join(root, 'runs');
+    mkdirSync(runs);
+    mkdirSync(join(root, 'burnin'));
+    const failing = toolEv({ name: 'edit_file', error: 'edit_file: old_string not found in "x.json".' });
+    writeFileSync(join(runs, 'a.json'), JSON.stringify(run([failing], { id: 'rA' })));
+    writeFileSync(join(runs, 'b.json'), JSON.stringify(run([failing], { id: 'rB' })));
+    const csv = join(root, 'burnin', 'results.csv');
+    writeFileSync(csv, 'family,cost,trace\nhttp,0.1,a.json\n');
+    return { runs, csv };
+  }
+
+  it('the MCP friction reader names families from the cwd-relative burn-in CSV', () => {
+    const { runs } = fixture();
+    process.env['ATOMA_RUNS_DIR'] = runs;
+    process.chdir(root!);
+    const report = friction() as { hard: { families: string[] }[] };
+    expect(report.hard).toHaveLength(1);
+    expect(report.hard[0]!.families).toEqual(['?', 'http']);
+  });
+
+  it('npm run friction names families from its --csv file', () => {
+    const { runs, csv } = fixture();
+    const child = spawnSync('npx', ['tsx', 'src/cli/friction.ts', '--dir', runs, '--csv', csv, '--tier', 'hard'], {
+      cwd,
+      encoding: 'utf8',
+    });
+    expect(child.status, child.stderr).toBe(0);
+    expect(child.stdout).toContain('[families: ?,http]');
   });
 });

@@ -233,6 +233,29 @@ export function extractFrictionEvents(run: VizRun, runFile: string): FrictionEve
   return out;
 }
 
+/**
+ * Trace filename → family, from the burn-in CSV's TEXT (header-driven,
+ * tolerant). The file read stays with the two callers (`npm run friction`
+ * and the MCP `friction` reader), so this module keeps no filesystem import;
+ * an absent CSV is an empty string and yields an empty map.
+ */
+export function familyMapFromCsvText(text: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const lines = text.split('\n').filter((l) => l.trim());
+  if (lines.length < 2) return map;
+  const header = lines[0]!.split(',').map((h) => h.trim());
+  const familyIdx = header.indexOf('family');
+  const traceIdx = header.indexOf('trace');
+  if (familyIdx < 0 || traceIdx < 0) return map;
+  for (const line of lines.slice(1)) {
+    const cols = line.split(',');
+    const trace = cols[traceIdx]?.trim();
+    const family = cols[familyIdx]?.trim();
+    if (trace && family) map.set(trace, family);
+  }
+  return map;
+}
+
 /** Aggregate events into report rows, most-recurrent first. */
 export function computeFrictionRows(
   events: readonly FrictionEvent[],
