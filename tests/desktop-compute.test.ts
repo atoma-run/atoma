@@ -92,7 +92,28 @@ it.skipIf(!workspaceImage || !workerImage)('keeps dynamically provisioned refere
     expect(JSON.stringify(await runtime.executor.execute('read_file', { path: copy }))).toContain('saved reference');
     const result = await runtime.executor.execute('run_shell', { cmd: `printf changed > '${copy}'` });
     expect(JSON.stringify(result)).toMatch(/read.only|denied|not permitted/i);
-    expect(await workspace.checkReadRuns()).toMatchObject([{ runId, changedCount: 0, touchedCount: 0, missingCount: 0 }]);
+    // Review 2026-12-10: every other way a shell could change, replace or unlink a copy, through the same mount.
+    const refused = async (): Promise<void> => {
+      for (const cmd of [`rm -f '${copy}'`, `chmod 666 '${copy}'`, `mv '${copy}' moved.txt`, `ln '${copy}' linked.txt`,
+        `touch '${readRunCopyPath(runId)}/new.txt'`, 'mv .atoma-runs moved-runs', 'rm -rf .atoma-runs']) {
+        const outcome = await runtime.executor.execute('run_shell', { cmd: `bash -c "${cmd}"` }) as { exitCode?: number };
+        expect(typeof outcome.exitCode, cmd).toBe('number');
+        expect(outcome.exitCode, cmd).not.toBe(0);
+      }
+      expect(JSON.stringify(await runtime.executor.execute('read_file', { path: copy }))).toContain('saved reference');
+      expect(await workspace.checkReadRuns()).toMatchObject([{ runId, changedCount: 0, touchedCount: 0, missingCount: 0 }]);
+    };
+    await refused();
+    // A worker that dies mid-run is started again by the next tool call: the copies stay read-only behind it.
+    const workers = (await docker(['ps', '-q', '--filter', filter, '--filter', `ancestor=${workerImage!}`])).split('\n').filter(Boolean);
+    expect(workers).toHaveLength(1);
+    await docker(['rm', '-f', workers[0]!]);
+    // The call in flight when the worker dies reports it; the next one starts a worker again.
+    await runtime.executor.execute('read_file', { path: copy }).catch((error: unknown) => {
+      expect(String(error)).toMatch(/worker container exited/);
+    });
+    await refused();
+    expect((await docker(['ps', '-q', '--filter', filter, '--filter', `ancestor=${workerImage!}`])).split('\n').filter(Boolean)).toHaveLength(1);
   } finally {
     await runtime.close(); await DesktopCompute.reconcile(machineId);
     const volumes = (await docker(['volume', 'ls', '-q', '--filter', filter])).split('\n').filter(Boolean);
