@@ -1,0 +1,5 @@
+records/
+benchmark/
+scripts/
+src/viz/client-gl/
+tests/**/*viz*
