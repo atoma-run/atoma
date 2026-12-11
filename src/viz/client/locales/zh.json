@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "使用推荐值",
   "compute.app.budget.nextRun": "已保存的限制将在下一个 run 启动时生效。当前 run 仍使用现有限制。",
   "compute.app.budget.active": "当前 run：{{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "工作正在进行中。完成后，您可以提出其他请求。",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "该请求通过委派的较小任务进行处理。",
   "detail.readable.topology.short": "该请求采用较短的执行路径。",
   "detail.readable.priorSuccesses_one": "此前成功{{count}}次",

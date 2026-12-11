@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "Использовать рекомендуемые значения",
   "compute.app.budget.nextRun": "Сохранённые ограничения применятся при запуске следующего run. Ограничения текущего run не изменятся.",
   "compute.app.budget.active": "Текущий run: {{cpus}} CPU · {{memory}} ГиБ",
-  "assistant.runInProgress": "Работа выполняется. Когда она завершится, вы сможете запросить что-нибудь ещё.",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "Запрос выполняется через меньшие делегированные задачи.",
   "detail.readable.topology.short": "Запрос выполняется по более короткому пути.",
   "detail.readable.priorSuccesses_one": "{{count}} предыдущий успешный результат",

@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "अनुशंसित मान इस्तेमाल करें",
   "compute.app.budget.nextRun": "सहेजी गई सीमाएँ अगला run शुरू होने पर लागू होंगी। मौजूदा run की सीमाएँ बनी रहेंगी।",
   "compute.app.budget.active": "मौजूदा run: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "काम जारी है। इसके पूरा होने के बाद आप कुछ और माँग सकते हैं।",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "अनुरोध को छोटे, सौंपे गए कार्यों के माध्यम से संभाला जाता है।",
   "detail.readable.topology.short": "अनुरोध छोटे निष्पादन पथ का उपयोग करता है।",
   "detail.readable.priorSuccesses_one": "पिछली {{count}} सफलता",

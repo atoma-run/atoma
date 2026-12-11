@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "استخدام القيم الموصى بها",
   "compute.app.budget.nextRun": "تُطبّق الحدود المحفوظة عند بدء run التالي. يحتفظ run الحالي بحدوده.",
   "compute.app.budget.active": "run الحالي: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "العمل جارٍ. يمكنك طلب شيء آخر بعد اكتماله.",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "يُعالَج الطلب من خلال مهام أصغر مفوّضة.",
   "detail.readable.topology.short": "يستخدم الطلب مسار تنفيذ أقصر.",
   "detail.readable.priorSuccesses_one": "{{count}} نجاح سابق",

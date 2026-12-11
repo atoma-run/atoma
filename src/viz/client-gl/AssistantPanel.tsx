@@ -411,6 +411,10 @@ export function AssistantPanel({ scopeKey, projectId, locale, externalAgentGuide
         if (entry.kind === 'deployment') return <DeploymentLineView key={entry.line.key} line={entry.line} projectId={projectId!} locale={locale} t={t}
           onRun={onRun} number={numberFor({ projectId: projectId!, runId: entry.line.deployment.runId })} />;
         const { message } = entry;
+        // The live summary owns this run's status and navigation. Keep the saved
+        // receipt in history once it finishes, without duplicating it while live.
+        if (runInProgress && message.role === 'receipt' && message.text === 'assistant.runStarted' &&
+          message.run?.runId === shownRun?.runId) return null;
         return <article key={message.id ?? `${message.at}:${entry.index}`} className={`gpu-assistant-message gpu-assistant-message--${message.role}`}>
         <div className="gpu-assistant-message-meta"><strong>{t(message.role === 'user' ? 'assistant.you' : message.role === 'receipt' ? 'assistant.receipt' : 'assistant.title')}</strong>
           {message.run ? <RunNumber number={numberFor(message.run)} t={t} /> : null}
@@ -475,16 +479,27 @@ export function AssistantPanel({ scopeKey, projectId, locale, externalAgentGuide
       <button type="button" onClick={() => document.getElementById(resultCardId(awaitingRun.runId))?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
         {t('assistant.banner.seeResult')}</button>
     </div> : null}
-    {shownRun && !finishedRun ? <div className="gpu-assistant-run" role="status">
-      <RunNumber number={numberFor(shownRun)} t={t} /><span>{shownRun.resultsWaiting || !liveEntry
-        ? t('assistant.runStatus', { status: t(shownRun.resultsWaiting ? 'projects.resultsWaiting.status' : `projects.runStatus.${shownRun.status}`) })
-        : <>{t(shownRun.status === 'queued' ? 'assistant.banner.queued' : 'assistant.banner.running', { title: liveEntry.title ?? liveEntry.goalExcerpt })}
-          {' · '}<RelativeTime at={liveEntry.createdAt} locale={locale} t={t} /></>}
-        {shownRun.costUsd !== null ? ` · $${shownRun.costUsd.toFixed(2)}` : ''}</span>
-      <button type="button" onClick={() => onRun({ projectId: shownRun.projectId, runId: shownRun.runId }, shownRun.traceId)}><ButtonIcon kind="play" />{t('assistant.followRun')}</button>
-    </div> : null}
+    {shownRun && !finishedRun ? <section className="gpu-assistant-live" aria-label={t('assistant.liveRun')}>
+      <div className="gpu-assistant-run">
+        <div className="gpu-assistant-live-heading" role="status">
+          <RunNumber number={numberFor(shownRun)} t={t} />
+          <strong>{t('assistant.runStatus', { status: t(shownRun.resultsWaiting ? 'projects.resultsWaiting.status' : `projects.runStatus.${shownRun.status}`) })}</strong>
+        </div>
+        <button type="button" onClick={() => onRun({ projectId: shownRun.projectId, runId: shownRun.runId }, shownRun.traceId)}><ButtonIcon kind="play" />{t('assistant.followRun')}</button>
+      </div>
+      {liveEntry?.title ? <p className="gpu-assistant-live-title">{liveEntry.title}</p> : null}
+      <div className="gpu-assistant-live-meta">
+        {liveEntry ? <RelativeTime at={liveEntry.createdAt} locale={locale} t={t} /> : null}
+        {shownRun.costUsd !== null ? <span>{t('assistant.runCost', { cost: shownRun.costUsd.toFixed(2) })}</span> : null}
+      </div>
+      {runInProgress ? <p className="gpu-assistant-live-hint">{t(shownRun.resultsStalled ? 'assistant.resultsStalled' : shownRun.resultsWaiting ? 'assistant.resultsWaiting' : 'assistant.runInProgress')}</p> : null}
+      {liveEntry?.goalExcerpt ? <details className="gpu-assistant-live-request">
+        <summary>{t('assistant.viewRequest')}</summary>
+        <p>{liveEntry.goalExcerpt}{liveEntry.goalExcerpt.length >= 240 ? '…' : ''}</p>
+      </details> : null}
+    </section> : null}
     {error ? <p role="alert" className="gpu-assistant-error">{error}</p> : null}
-    {runInProgress ? <p role="status">{t(shownRun?.resultsStalled ? 'assistant.resultsStalled' : shownRun?.resultsWaiting ? 'assistant.resultsWaiting' : 'assistant.runInProgress')}</p> : <form className="gpu-assistant-composer" aria-busy={waiting} onSubmit={event => { event.preventDefault(); void submit('message'); }}>
+    {!runInProgress ? <form className="gpu-assistant-composer" aria-busy={waiting} onSubmit={event => { event.preventDefault(); void submit('message'); }}>
       <label htmlFor="assistant-message" className={newProjectPrompt ? 'gpu-assistant-empty' : undefined}>{t(newProjectPrompt ? 'assistant.newHint' : 'assistant.message')}</label>
       <textarea id="assistant-message" ref={composer} value={draft} maxLength={4000} rows={2} enterKeyHint="send"
         placeholder={waiting ? '' : t(projectId ? 'assistant.placeholder' : 'assistant.placeholderNew')} disabled={waiting || !canSend}
@@ -498,7 +513,7 @@ export function AssistantPanel({ scopeKey, projectId, locale, externalAgentGuide
         aria-label={t('assistant.cost', { cost: (conversation?.costUsd ?? 0).toFixed(4) })}>{t('assistant.costShort', { cost: (conversation?.costUsd ?? 0).toFixed(4) })}</small> : null}
         <button type="submit" className="gpu-assistant-primary" disabled={waiting || !draft.trim() || !canSend}>
           <ButtonIcon kind={waiting ? 'clock' : 'send'} />{t(waiting ? 'assistant.working' : 'assistant.send')}</button></div>
-    </form>}
+    </form> : null}
     </div>
     {externalAgentOpen && error ? <p role="alert" className="gpu-assistant-error">{error}</p> : null}
     <details className="gpu-project-mcp-own-agent" open={externalAgentOpen}

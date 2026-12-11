@@ -31,6 +31,7 @@
  *                        list and selected-project MCP guide).
  *   --assistant-empty    Empty conversation before choosing a model.
  *   --assistant-history  Conversation without an approval card.
+ *   --assistant-live     Running conversation with a long request and one follow action.
  *   --assistant-scroll-probe With --assistant-history, verify native wheel endpoints.
  *   --assistant-no-runs  Selected project has no runs yet.
  *   --assistant-read-runs A project start proposal that reads two earlier runs
@@ -147,7 +148,8 @@ const selectFirst = has('--select-first');
 const assistantReconnect = has('--assistant-reconnect');
 const assistantEmpty = has('--assistant-empty');
 const assistantOwnAgent = has('--assistant-own-agent');
-const assistantHistory = has('--assistant-history');
+const assistantLive = has('--assistant-live');
+const assistantHistory = has('--assistant-history') || assistantLive;
 const assistantNoRuns = has('--assistant-no-runs');
 const assistantModelProbe = has('--assistant-model-probe');
 const assistantLinksProbe = has('--assistant-links-probe');
@@ -199,6 +201,16 @@ if (assistantHistory) {
       'Review the [project repository](https://example.com/stock-tracker) before starting the run.',
     ].join('\n'), at: new Date(Date.now() - 120_000).toISOString() },
   );
+}
+if (assistantLive) {
+  const projectId = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb';
+  const runId = 'bbbbbbbb-1111-4222-8333-cccccccccccc';
+  const at = new Date(Date.now() - 60_000).toISOString();
+  assistantFixture.run = { projectId, runId, status: 'running', costUsd: 0.23, traceId: null, error: null, endedAt: null };
+  assistantFixture.activity = [{ projectId, runId, title: null, status: 'running', costUsd: 0.23, createdAt: at, endedAt: null,
+    goalExcerpt: 'Continue the witnessed sales report in src/sales-analysis.ts, bundled data/orders.csv, tests/sales-analysis.test.ts, report.md with its witness marker and README. Verify the totals and add monthly summaries without changing the source data.',
+    requestedByName: 'Alice', mine: true, continuation: false, comparison: false, acceptedAt: null, publicationStatus: null }];
+  assistantFixture.conversation.messages.push({ role: 'receipt', text: 'assistant.runStarted', at, run: { projectId, runId } });
 }
 if (assistantModelProbe) assistantFixture.choices.push({ id: 'own:anthropic:opus', model: 'own:anthropic:opus', label: 'Claude · Opus (beta)', payer: 'principal-subscription' });
 if (assistantEmpty) {
@@ -1706,14 +1718,14 @@ try {
         if (log) log.scrollTop = log.scrollHeight;
       });
       // The composer stays inside the guide card that hosts it, on screen.
-      const composerIsVisible = () => page.evaluate(() => {
-        const button = document.querySelector('.gpu-assistant button[type="submit"]');
+      const composerIsVisible = () => page.evaluate((live) => {
+        const button = document.querySelector(live ? '.gpu-assistant-live button' : '.gpu-assistant button[type="submit"]');
         const box = button?.getBoundingClientRect();
         const guide = document.querySelector('.gpu-project-mcp--assistant')?.getBoundingClientRect();
         return box && guide &&
           box.top >= guide.top && box.bottom <= guide.bottom + 1 && box.left >= guide.left && box.right <= guide.right + 1 &&
           box.bottom <= globalThis.innerHeight;
-      });
+      }, assistantLive);
       let composerVisible = await composerIsVisible();
       if (!composerVisible) {
         await scrollConversationPanel(1);
@@ -1726,6 +1738,20 @@ try {
         });
         await page.screenshot({ path: '/tmp/atoma-assistant-failure.png' });
         throw new Error(`The assistant composer is outside its host card: ${JSON.stringify(diagnostic)}`);
+      }
+      if (assistantLive) {
+        const live = await page.evaluate(() => {
+          const region = document.querySelector('.gpu-assistant-live');
+          return { actions: region?.querySelectorAll('button').length,
+            receipt: [...document.querySelectorAll('.gpu-assistant-message')].some(message => message.textContent.includes('Work requested.')),
+            requestClosed: !region?.querySelector('details')?.open,
+            overflow: region.scrollWidth > region.clientWidth + 1 };
+        });
+        if (live.actions !== 1 || live.receipt || !live.requestClosed || live.overflow) throw new Error(`Live summary is ambiguous: ${JSON.stringify(live)}`);
+        await page.click('.gpu-assistant-live summary');
+        await page.waitForSelector('.gpu-assistant-live details[open]');
+        await page.click('.gpu-assistant-live summary');
+        console.log('Live summary: one follow action, request disclosure, no duplicate receipt or overflow');
       }
       if (assistantHistory) {
         const layout = await page.evaluate(() => {

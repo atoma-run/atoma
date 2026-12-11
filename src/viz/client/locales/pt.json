@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "Usar valores recomendados",
   "compute.app.budget.nextRun": "Os limites guardados são aplicados quando o próximo run começar. O run atual mantém os seus limites.",
   "compute.app.budget.active": "Run atual: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "O trabalho está em curso. Pode pedir outra coisa quando estiver concluído.",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "O pedido é tratado através de tarefas menores e delegadas.",
   "detail.readable.topology.short": "O pedido utiliza um percurso de execução mais curto.",
   "detail.readable.priorSuccesses_one": "{{count}} sucesso anterior",

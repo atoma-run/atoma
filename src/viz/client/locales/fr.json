@@ -2433,7 +2433,7 @@
   "compute.app.budget.active": "Run en cours : {{cpus}} processeurs · {{memory}} Gio",
   "compute.hostedBeta": "Indisponible pendant la bêta. Contacte Atoma pour demander de la puissance de calcul sur les serveurs Atoma.",
   "compute.contact": "Contacter Atoma",
-  "assistant.runInProgress": "Le travail est en cours. Tu pourras demander autre chose une fois qu’il sera terminé.",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "La demande est traitée au moyen de petites tâches déléguées.",
   "detail.readable.topology.short": "La demande suit un chemin d’exécution plus court.",
   "detail.readable.priorSuccesses_one": "{{count}} réussite précédente",

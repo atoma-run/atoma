@@ -824,7 +824,7 @@ it.each(['2026-10-26T12:00:00.000Z', '2026-11-10T12:00:00.000Z'])('tells who ask
   const ended = within(log).getAllByRole('article')[5]!;
   await userEvent.click(within(ended).getByRole('button', { name: 'See the details' }));
   expect(props.onRun).toHaveBeenLastCalledWith({ projectId, runId: teammate.runId }, 'trace-sam');
-  expect(screen.getByText('Work in progress: Add a contact form', { exact: false })).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Current run' })).toHaveTextContent('running');
 });
 
 it('keeps a result to accept in view while later work runs, and leads to it from the banner', async () => {
@@ -1044,4 +1044,29 @@ it('holds Approve for a moment and says so when the proposal shown is replaced b
   expect(screen.getByRole('button', { name: 'Approve and start run' })).toBeDisabled();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Approve and start run' })).toBeEnabled(), { timeout: 3_000 });
   expect(screen.queryByText('This proposal just changed. Read it before approving.')).not.toBeInTheDocument();
+});
+
+it('gives a live run one follow action and keeps a long request behind a disclosure', async () => {
+  const data = view();
+  const run = activity({ goalExcerpt: 'Continue the witnessed sales report in src/sales-analysis.ts. '.repeat(4), costUsd: 0.23 });
+  data.activity = [run];
+  data.run = { projectId, runId: run.runId, status: 'running', costUsd: 0.23, traceId: 'trace-live', error: null, endedAt: null };
+  data.conversation.messages = [{ role: 'receipt', text: 'assistant.runStarted', at: run.createdAt, run: { projectId, runId: run.runId } }];
+  const { props, client } = panel(data, 'alice:org-a', projectId);
+  const summary = await screen.findByRole('region', { name: 'Current run' });
+  expect(within(summary).getByText('Cost so far: $0.23')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'See the details' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Work requested. You can follow it here.')).not.toBeInTheDocument();
+  const request = within(summary).getByText(text => text === (run.goalExcerpt + '…').replace(/\s+/g, ' ').trim());
+  expect(request).not.toBeVisible();
+  await userEvent.click(within(summary).getByText('View request'));
+  expect(request).toBeVisible();
+  await userEvent.click(within(summary).getByRole('button', { name: 'Follow the work' }));
+  expect(props.onRun).toHaveBeenCalledWith({ projectId, runId: run.runId }, 'trace-live');
+  await act(async () => { client.setQueryData(['viz', 'assistant', 'alice:org-a', projectId], {
+    ...data, run: { ...data.run, status: 'cancelled' },
+  }); });
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Current run' })).not.toBeInTheDocument());
+  expect(screen.getByText('Work requested. You can follow it here.')).toBeVisible();
+  expect(screen.getByRole('textbox')).toBeEnabled();
 });

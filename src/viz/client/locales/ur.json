@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "تجویز کردہ اقدار استعمال کریں",
   "compute.app.budget.nextRun": "محفوظ کردہ حدود اگلا run شروع ہونے پر لاگو ہوں گی۔ موجودہ run کی حدود برقرار رہیں گی۔",
   "compute.app.budget.active": "موجودہ run: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "کام جاری ہے۔ اس کے مکمل ہونے کے بعد آپ کسی اور کام کی درخواست کر سکتے ہیں۔",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "درخواست کو چھوٹے، تفویض کردہ کاموں کے ذریعے نمٹایا جاتا ہے۔",
   "detail.readable.topology.short": "درخواست مختصر عملی راستہ استعمال کرتی ہے۔",
   "detail.readable.priorSuccesses_one": "{{count}} پچھلی کامیابی",

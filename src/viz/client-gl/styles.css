@@ -2091,6 +2091,15 @@ html.atoma-cursor-active * {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .gpu-assistant-footer { margin-top: 6px; }
+.gpu-assistant-live { min-width: 0; padding-block: 12px; border-top: 1px solid #52678166; }
+.gpu-assistant-live .gpu-assistant-run { flex-wrap: wrap; }
+.gpu-assistant-live-heading, .gpu-assistant-live-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.gpu-assistant-live .gpu-assistant-run button { flex: 0 0 auto; white-space: nowrap; }
+.gpu-assistant-live-title { overflow-wrap: anywhere; }
+.gpu-assistant-live-meta, .gpu-assistant-live-hint { color: #b5c5dc; font-size: var(--ui-type-meta); }
+.gpu-assistant-live > * + * { margin-top: 6px; }
+.gpu-assistant-live-request summary { cursor: pointer; color: #a9c8f2; }
+.gpu-assistant-live-request p { max-height: 7.5em; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
 .gpu-assistant-run--review { padding: 4px 8px; border: 1px solid #ada0cd66; border-radius: 6px; background: #ada0cd14; }
 .gpu-assistant h2, .gpu-assistant h3, .gpu-assistant p { margin: 0; }
 .gpu-assistant h2 { font-size: 18px; }

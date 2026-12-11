@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "প্রস্তাবিত মান ব্যবহার করুন",
   "compute.app.budget.nextRun": "পরবর্তী run শুরু হলে সংরক্ষিত সীমা প্রযোজ্য হবে। বর্তমান run-এর সীমা অপরিবর্তিত থাকবে।",
   "compute.app.budget.active": "বর্তমান run: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "কাজ চলছে। এটি শেষ হলে অন্য কিছুর অনুরোধ করতে পারবেন।",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "অনুরোধটি ছোট ছোট অর্পিত কাজের মাধ্যমে পরিচালিত হয়।",
   "detail.readable.topology.short": "অনুরোধটি সংক্ষিপ্ততর কার্যকরকরণ পথ ব্যবহার করে।",
   "detail.readable.priorSuccesses_one": "আগের {{count}}টি সাফল্য",

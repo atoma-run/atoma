@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "Gunakan nilai yang disarankan",
   "compute.app.budget.nextRun": "Batas yang disimpan berlaku saat run berikutnya dimulai. Run saat ini tetap menggunakan batasnya.",
   "compute.app.budget.active": "Run saat ini: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "Pekerjaan sedang berlangsung. Anda dapat meminta hal lain setelah pekerjaan ini selesai.",
+  "assistant.runInProgress": "",
   "detail.readable.topology.deep": "Permintaan ditangani melalui tugas-tugas lebih kecil yang didelegasikan.",
   "detail.readable.topology.short": "Permintaan menggunakan jalur eksekusi yang lebih singkat.",
   "detail.readable.priorSuccesses_one": "{{count}} keberhasilan sebelumnya",
