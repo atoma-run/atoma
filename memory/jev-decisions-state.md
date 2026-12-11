@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: f34a9765-841f-4d1f-98ad-4ad119855337
-  modified: 2026-10-01T18:04:03.524Z
+  modified: 2026-12-06T22:26:46.871Z
 ---
 
 Owner decision 2026-09-28: Decision (TypeSafe's Jev typed decision model, api.typesafe.ai/v1/systemone, pinned `jev-1.13.0`) DECIDES, not just shadows. Record: docs/decisions/jev-decisions-2026-09-28.md (holds every measurement below).
@@ -25,5 +25,7 @@ Working constraint learned 2026-09-30: in auto mode the classifier denies, as "D
 
 **Why:** owner wants speed/cost and accepts Decision errors; measurements decide questions and thresholds, never feel.
 2026-10-01, owner approved (ba878b06): the cell's prefilter and planner catalogs now end each molecule with a sorted `tools:` continuation line, and Decision's choose() gets the same descriptions. Decision's prefilter INPUT changed mid-window: split the ≈10-13 prefilter reading at ba878b06's deploy.
+
+2026-12-07, the owner asked why everything still says jev 1.13 when "we are supposed to use 1.14". I explained that 1.14 was measured and kept off (4a9a1498, 2026-12-03, record in docs/decisions/jev-decisions-2026-09-28.md#L944). I offered two paths: re-tune requirementCovered/requirementShown first, or adopt with the current thresholds. The owner answered "on ne fait rien sur Jev pour l'instant". So `JEV_MODEL` stays `jev-1.13.0`. Do not raise 1.14 again unless the owner does.
 
 **How to apply:** the reading counts from e83f5ce (≈2026-10-13), the prefilter part split at ba878b06; after the switch the model only sees what Decision defers, so `atoma_jev_calibrate` needs `includeJevRuns` and measures only deferrals. Rollback = `ATOMA_JEV=0` + restart; Decision-earned trust persists. See [[production-runs-2026-09-26]], [[deploy-pipeline-state]].

@@ -18,3 +18,5 @@ All five items shipped; nothing is paused.
 **Why:** none of these six commits had an adversarial review. The owner asked to work one task at a time on 2026-10-17.
 
 **How to apply:** review the six shipped commits one at a time, the read-only mount first (security boundary) and the conversation's read-run proposals second (consent). Fix confirmed findings with regression tests. Related: [[read-runs]], [[suite-dispute-measurement]].
+
+**2026-12-10:** e2e95077 (read-only mount) reviewed adversarially: no way found for a worker to change a copy on CLI mode, service mode or Compute; copies never reach delivery, publication, seed or preview. Compute real-engine test extended (rm, chmod, mv, ln, add, rename/remove `.atoma-runs`, then a killed worker restarted by the next call) and decision record corrected (CI proves CLI mode, the mode atoma.run runs; service mode only at argument level). Still owed: reviews of 556e7409, 19bb73b7 (consent), a5d66c72, dc7a3d92, 36446555; a real-engine service-mode test before any deployment uses `LauncherWorkers`.
