@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -306,3 +307,74 @@ it('exposes hosted execution only for a current platform administrator, never an
   db.prepare('DELETE FROM auth_platform_admins WHERE principal_id=?').run(owner.principalId);
   expect(devices.projectView(owner, p.projectId).hostedAllowed).toBe(false);
 });
+
+it('admits a recorded application version at the next check, in a store that was already running', () => {
+  const f = fixture();
+  const published = devices.connect(f.paired.credential, { ...capabilities, appVersion: '0.5.900' }).session;
+  expect(devices.admission(f.owner, f.runId, resources)).toMatchObject({ reason: 'version-incompatible' });
+  expect(() => devices.assign(f.owner, published, f.runId, resources)).toThrow('incompatible');
+  expect(devices.latestAppVersion()).toBeNull();
+  // A second instance with no list of its own, as the operator command builds one;
+  // the command itself crosses a real process and connection below.
+  const operator = new ComputeDeviceStore(db, { appVersions: new Set<string>(), imageDigests: new Set<string>() }, () => now);
+  expect(operator.admitAppVersion('0.5.900', 'release')).toBe(true);
+  expect(operator.admitAppVersion('0.5.900', 'operator')).toBe(false);
+  expect(db.prepare('SELECT app_version,admitted_at,source FROM compute_app_admissions').all()).toEqual([{ app_version: '0.5.900', admitted_at: now, source: 'release' }]);
+  expect(devices.admission(f.owner, f.runId, resources)).toEqual({ status: 'ready', session: published });
+  expect(devices.latestAppVersion()).toBe('0.5.900');
+  expect(devices.projectView(f.owner, f.projectId).devices[0]).toMatchObject({ availability: 'ready' });
+  devices.assign(f.owner, published, f.runId, resources);
+  expect(devices.inspect(f.owner, f.paired.deviceId).assignment).not.toBeNull();
+});
+
+it('withdraws a recorded version, and says when the deployment\'s own list still admits it', () => {
+  const f = fixture();
+  const listed = new ComputeDeviceStore(db, { appVersions: new Set(['0.5.800']), imageDigests: new Set([imageDigest]) }, () => now);
+  listed.admitAppVersion('0.5.900', 'release');
+  devices.connect(f.paired.credential, { ...capabilities, appVersion: '0.5.900' });
+  expect(listed.admission(f.owner, f.runId, resources)).toMatchObject({ status: 'ready' });
+  expect(listed.withdrawAppVersion('0.5.900')).toEqual({ withdrawn: true, stillAdmitted: false });
+  expect(listed.admission(f.owner, f.runId, resources)).toMatchObject({ reason: 'version-incompatible' });
+  expect(listed.latestAppVersion()).toBe('0.5.800');
+  expect(listed.withdrawAppVersion('0.5.900')).toEqual({ withdrawn: false, stillAdmitted: false });
+  // A listed version is not recorded twice, and no record can withdraw it.
+  expect(listed.admitAppVersion('0.5.800', 'release')).toBe(false);
+  expect(listed.withdrawAppVersion('0.5.800')).toEqual({ withdrawn: false, stillAdmitted: true });
+  expect(() => listed.withdrawAppVersion('latest')).toThrow();
+});
+
+it('records only release versions, and an admitted application still needs an admitted image', () => {
+  const f = fixture();
+  for (const version of ['test-1', '0.5', '0.5.900-beta', '0.5.900 ', '']) expect(() => devices.admitAppVersion(version, 'release')).toThrow();
+  for (const source of ['', 'Release', 'a b', 'x'.repeat(41)]) expect(() => devices.admitAppVersion('0.5.901', source)).toThrow('source');
+  expect(db.prepare('SELECT COUNT(*) AS n FROM compute_app_admissions').get()).toEqual({ n: 0 });
+  devices.admitAppVersion('0.5.901', 'release');
+  devices.connect(f.paired.credential, { ...capabilities, appVersion: '0.5.901', imageDigest: `sha256:${'b'.repeat(64)}` });
+  expect(devices.admission(f.owner, f.runId, resources)).toMatchObject({ reason: 'version-incompatible' });
+});
+
+it('admits through the operator command on a store on disk, once', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'atoma-compute-admit-'));
+  const file = join(directory, 'product.db');
+  try {
+    await db.backup(file);
+    const cli = (...args: string[]) => execFileSync('npx', ['tsx', 'src/cli/projects.ts', 'admit-compute', ...args, '--db', file],
+      { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ATOMA_COMPUTE_ENABLED: '0' } });
+    expect(cli('0.5.902', '--source', 'release')).toBe('Compute 0.5.902 admitted (release)\n');
+    expect(cli('0.5.902')).toBe('Compute 0.5.902 was already admitted\n');
+    expect(() => cli('latest')).toThrow(/cannot admit Compute latest/);
+    expect(() => cli()).toThrow(/usage: admit-compute/);
+    // As the activator runs it: with the deployment's own lists in the environment.
+    const production = (command: string, ...args: string[]) => execFileSync('npx', ['tsx', 'src/cli/projects.ts', command, ...args, '--db', file],
+      { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ATOMA_COMPUTE_ENABLED: '1', ATOMA_COMPUTE_APP_VERSIONS: '0.5.337,0.5.338', ATOMA_COMPUTE_IMAGE_DIGESTS: imageDigest } });
+    expect(production('admit-compute', '0.5.338', '--source', 'release')).toBe('Compute 0.5.338 was already admitted\n');
+    expect(production('admit-compute', '0.5.903', '--source', 'release')).toBe('Compute 0.5.903 admitted (release)\n');
+    expect(production('withdraw-compute', '0.5.903')).toBe('Compute 0.5.903: record withdrawn\n');
+    expect(production('withdraw-compute', '0.5.338')).toBe('Compute 0.5.338: no record; still admitted by ATOMA_COMPUTE_APP_VERSIONS\n');
+    const reopened = new Database(file);
+    try {
+      expect(new ComputeDeviceStore(reopened, policy, () => now).latestAppVersion()).toBe('0.5.902');
+      expect(reopened.prepare('SELECT app_version,source FROM compute_app_admissions').all()).toEqual([{ app_version: '0.5.902', source: 'release' }]);
+    } finally { reopened.close(); }
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+}, 60_000);

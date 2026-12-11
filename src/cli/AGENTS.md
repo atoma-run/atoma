@@ -202,6 +202,13 @@ can only report that it cannot be.
   the platform MCP tool's body) as JSON. It opens the store read-only, before
   the command's writable opens, and journals nothing: possession of the
   machine is the credential here, as for `list`.
+- `admit-compute <version>` records an Atoma Compute application version in
+  the store (`compute_app_admissions`); `withdraw-compute <version>` removes
+  the record. The server reads records at every check, so neither needs a
+  deployment. The release workflow reaches `admit-compute` through the host
+  activator; `withdraw-compute` has no remote caller, on purpose. Neither
+  touches image digests
+  ([decision](../../docs/decisions/compute-auto-admission-2026-12-11.md)).
 - `titles` names the runs that ENDED before short titles existed, across every
   organisation, through `backfillRunTitles` — the run end's own call and
   write-once method ([src/projects](../projects/AGENTS.md)). A dry run until

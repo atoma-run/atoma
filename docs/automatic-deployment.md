@@ -411,7 +411,14 @@ sudoedit /home/atoma/deploy-user/.ssh/authorized_keys
 restrict,command="/usr/local/sbin/atoma-deploy-ssh" ssh-ed25519 AAAA... github-actions-atoma
 ```
 
-The forced command accepts only `deploy <40-hex-revision> <64-hex-digest>`.
+The forced command accepts `deploy <40-hex-revision> <64-hex-digest>` and
+`admit-compute <x.y.z>`, and nothing else. The second records one Atoma Compute
+application version as admitted, through the current release's operator command
+run as the service user; it reads no archive and touches no service or release
+([decision](decisions/compute-auto-admission-2026-12-11.md)). Both installed
+scripts, `/usr/local/sbin/atoma-deploy` and `/usr/local/sbin/atoma-deploy-ssh`, are
+copied by hand and are NOT updated by a deployment: reinstall both from a verified
+release after either source changes.
 The key cannot request a shell or choose a systemd unit, filesystem root or
 health URL.
 

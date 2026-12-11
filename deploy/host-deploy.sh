@@ -63,6 +63,34 @@ valid_absolute_path() {
   [[ "/${value#/}/" != *"/../"* && "/${value#/}/" != *"/./"* ]]
 }
 
+# A second, narrower request on the same key: record one Atoma Compute
+# application version as admitted. The release workflow sends it once it has
+# published that version, so a published application is never one the server
+# refuses until somebody edits ${APP_ENV} by hand (0.5.338, 2026-12-10). It
+# runs the CURRENT release's operator command as the service user, writes one
+# row to the product store and touches no file, service or release: the server
+# and every executor read the row on their next check.
+if [[ "${REVISION}" == "admit-compute" ]]; then
+  [[ "$#" -eq 2 && "${EXPECTED_DIGEST}" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,6}$ ]] ||
+    fail "admit-compute takes one release version"
+  valid_absolute_path "${DEPLOY_ROOT}" || fail "ATOMA_DEPLOY_ROOT must be a narrow absolute path"
+  [[ "${SERVICE_USER}" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || fail "invalid service user"
+  [[ -f "${APP_ENV}" && ! -L "${APP_ENV}" ]] || fail "application environment is missing or symlinked: ${APP_ENV}"
+  id "${SERVICE_USER}" >/dev/null 2>&1 || fail "service user does not exist: ${SERVICE_USER}"
+  ADMIT_RELEASE="$(realpath -e -- "${DEPLOY_ROOT}/current")" || fail "no current release to admit from"
+  [[ "${ADMIT_RELEASE}" == "${DEPLOY_ROOT}/releases/"* ]] || fail "current release link points outside ${DEPLOY_ROOT}/releases"
+  [[ -f "${ADMIT_RELEASE}/dist/cli/projects.js" ]] || fail "the current release has no compiled projects command"
+  ADMIT_HOME="$(getent passwd "${SERVICE_USER}" | cut -d: -f6)"
+  [[ -n "${ADMIT_HOME}" && -d "${ADMIT_HOME}" ]] || fail "service user has no home directory"
+  # Same rule as run_as_service_with_app_env below: root reads the bytes of the
+  # root-only environment file, and only the service user evaluates them.
+  ADMIT_ENV="$(cat -- "${APP_ENV}")" || fail "cannot read ${APP_ENV}"
+  printf '%s\n' "${ADMIT_ENV}" | timeout 60 runuser -u "${SERVICE_USER}" -- env HOME="${ADMIT_HOME}" bash -c \
+    'set -e; set -a; source <(cat); set +a; cd "$1"; exec node dist/cli/projects.js admit-compute "$2" --source release' \
+    bash "${ADMIT_RELEASE}" "${EXPECTED_DIGEST}" || fail "Compute ${EXPECTED_DIGEST} was not admitted"
+  exit 0
+fi
+
 [[ "${REVISION}" =~ ^[0-9a-f]{40}$ ]] || fail "revision must be a full Git commit SHA"
 [[ "${EXPECTED_DIGEST}" =~ ^[0-9a-f]{64}$ ]] || fail "archive digest must be SHA-256"
 valid_absolute_path "${DEPLOY_ROOT}" || fail "ATOMA_DEPLOY_ROOT must be a narrow absolute path"

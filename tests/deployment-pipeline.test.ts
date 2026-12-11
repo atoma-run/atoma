@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -536,5 +536,65 @@ ${hostDeploy.slice(begin, end)}`, 'test', root], { encoding: 'utf8' });
     expect(releaseSmoke).not.toContain("join(root, 'smoke-store.db')");
     expect(releaseSmoke).not.toContain("join(root, 'smoke-runs')");
     expect(releaseSmoke).toContain('rmSync(smokeRoot, { recursive: true, force: true })');
+  });
+
+  it('admits one Compute version through the current release, as the service user, with the application environment', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'admit-compute-')));
+    try {
+      const release = join(root, 'releases', 'a'.repeat(40));
+      mkdirSync(join(release, 'dist/cli'), { recursive: true });
+      writeFileSync(join(release, 'package.json'), '{"type":"module"}');
+      // Stands in for the compiled operator command: reports how it was reached.
+      writeFileSync(join(release, 'dist/cli/projects.js'),
+        'console.log(JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), db: process.env.ATOMA_DB_PATH, home: process.env.HOME, as: process.env.RAN_AS }));' +
+        'process.exit(process.argv[3] === "0.0.13" ? 1 : 0);');
+      symlinkSync(release, join(root, 'current'));
+      writeFileSync(join(root, 'app.env'), 'ATOMA_DB_PATH=/state/atoma.db\n');
+      const begin = hostDeploy.indexOf('if [[ "${REVISION}" == "admit-compute" ]]; then'), end = hostDeploy.indexOf('\nfi\n', begin) + 4;
+      expect(begin).toBeGreaterThan(0);
+      expect(hostDeploy.indexOf('[[ "${REVISION}" =~ ^[0-9a-f]{40}$ ]]')).toBeGreaterThan(end);
+      const admit = (args: string[], current = 'current') => spawnSync('bash', ['-c', `set -Eeuo pipefail
+REVISION="\${1:-}"; EXPECTED_DIGEST="\${2:-}"
+DEPLOY_ROOT="$ROOT"; SERVICE_USER="svc"; APP_ENV="$ROOT/app.env"
+fail() { echo "deployment failed: $*" >&2; exit 1; }
+valid_absolute_path() { [[ "$1" == /* ]]; }
+id() { [[ "$1" == svc ]]; }
+getent() { echo "svc:x:1:1::$ROOT/home:/bin/sh"; }
+timeout() { shift; "$@"; }
+realpath() { [[ "$1" == -e && "$2" == -- ]] || exit 8; (cd "$3" && pwd -P); }
+runuser() { [[ "$1" == -u && "$3" == -- ]] || exit 9; local user="$2"; shift 3; RAN_AS="$user" "$@"; }
+[[ "${current}" == current ]] || { rm "$ROOT/current"; ln -s "${current}" "$ROOT/current"; }
+${hostDeploy.slice(begin, end)}
+echo "fell through to deployment"`, 'bash', ...args], { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', ROOT: root } });
+      mkdirSync(join(root, 'home'));
+      const ok = admit(['admit-compute', '0.5.338']);
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(JSON.parse(ok.stdout)).toEqual({ argv: ['admit-compute', '0.5.338', '--source', 'release'], cwd: release, db: '/state/atoma.db', home: join(root, 'home'), as: 'svc' });
+      // A deployment request is not an admission, and never reaches the command.
+      expect(admit(['a'.repeat(40), 'b'.repeat(64)]).stdout).toBe('fell through to deployment\n');
+      for (const refused of [['admit-compute'], ['admit-compute', 'latest'], ['admit-compute', '0.5'], ['admit-compute', '0.5.338', 'extra'], ['admit-compute', '0.5.338; id']]) {
+        expect(admit(refused), refused.join(' ')).toMatchObject({ status: 1, stdout: '', stderr: expect.stringContaining('deployment failed: admit-compute takes one release version\n') });
+      }
+      // The command refusing is the activator failing, loudly.
+      expect(admit(['admit-compute', '0.0.13'])).toMatchObject({ status: 1, stderr: expect.stringContaining('deployment failed: Compute 0.0.13 was not admitted\n') });
+      const outside = join(root, 'elsewhere'); mkdirSync(join(outside, 'dist/cli'), { recursive: true }); writeFileSync(join(outside, 'dist/cli/projects.js'), 'console.log("ran outside")');
+      expect(admit(['admit-compute', '0.5.338'], outside)).toMatchObject({ status: 1, stdout: '', stderr: expect.stringContaining('points outside') });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('lets the deployment key ask for one deployment or one Compute admission, and nothing else', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ssh-command-'));
+    try {
+      // A stand-in for sudo that prints what the forced command would run as root.
+      writeFileSync(join(root, 'sudo'), '#!/usr/bin/env bash\nprintf "%s\\n" "$*"\n'); chmodSync(join(root, 'sudo'), 0o755);
+      const ask = (request: string) => spawnSync('bash', ['deploy/ssh-command.sh'], {
+        encoding: 'utf8', env: { PATH: `${root}:${process.env['PATH'] ?? ''}`, SSH_ORIGINAL_COMMAND: request } });
+      expect(ask('admit-compute 0.5.338')).toMatchObject({ status: 0, stdout: '-n /usr/local/sbin/atoma-deploy admit-compute 0.5.338\n' });
+      expect(ask(`deploy ${'a'.repeat(40)} ${'b'.repeat(64)}`)).toMatchObject({ status: 0, stdout: `-n /usr/local/sbin/atoma-deploy ${'a'.repeat(40)} ${'b'.repeat(64)}\n` });
+      for (const refused of ['admit-compute', 'admit-compute latest', 'admit-compute 0.5', 'admit-compute 0.5.338 0.5.339', 'admit-compute 0.5.338; id',
+        'admit-compute 0.5.338\nid', 'admit-compute  0.5.338', 'admit-compute 0.5.338-beta', 'admit-compute $(id)', 'bash', '']) {
+        expect(ask(refused), refused).toMatchObject({ status: 2, stdout: '', stderr: 'refused deployment command\n' });
+      }
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });

@@ -143,7 +143,7 @@ export function ciRevision(head, filesOf, parentsOf) {
 
 async function main() {
   const [command, file] = process.argv.slice(2);
-  if (!file) throw new Error('Expected record, compare or publish followed by a receipt path, or ci-revision followed by a revision');
+  if (!file) throw new Error('Expected record, compare, publish or published-version followed by a receipt path, or ci-revision followed by a revision');
   if (command === 'ci-revision') {
     const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
     const lines = text => text.split('\n').filter(Boolean);
@@ -158,6 +158,15 @@ async function main() {
     return;
   }
   const current = readContent(await readFile(file, 'utf8'));
+  if (command === 'published-version') {
+    // The version the download channel publishes for THIS content, or nothing
+    // when the channel holds another application. Asked of the channel so that
+    // a re-run, which publishes nothing, still names the version to admit.
+    const published = await publishedContent(process.env.GITHUB_REPOSITORY, 'compute-desktop-current', process.env.GH_TOKEN);
+    const version = published?.sha256 === current.sha256 ? published.installerVersion ?? '' : '';
+    await writeFile(process.env.GITHUB_OUTPUT, `version=${version}\n`, { flag: 'a' });
+    return;
+  }
   const previous = command === 'compare-local'
     ? readContent(await readFile(process.argv[4], 'utf8'))
     : await publishedContent(process.env.GITHUB_REPOSITORY, process.env.COMPUTE_CHANNEL, process.env.GH_TOKEN);

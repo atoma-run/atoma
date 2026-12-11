@@ -212,3 +212,19 @@ it('keeps the translation job and the desktop workflow on one input name', () =>
   expect(ci).toContain('gh workflow run compute-desktop.yml --ref "${{ github.ref_name }}" -f after_translation=true');
   expect(desktop).toContain('node scripts/i18n.mjs check --require-complete');
 });
+
+it('names the version to admit from the channel, so a re-run that publishes nothing still admits', () => {
+  write('fake-release-fetch.mjs', `import { readFileSync } from 'node:fs'; globalThis.fetch = async url => Response.json(url.includes('/releases/assets/') ? JSON.parse(readFileSync('published.json')) : { assets: [{ name: '${CONTENT_ASSET}', id: 123 }] });`);
+  function version(current: object, published: object) {
+    write('candidate.json', JSON.stringify(current)); write('published.json', JSON.stringify(published)); write('admission', '');
+    execFileSync(process.execPath, ['--import', './fake-release-fetch.mjs', 'scripts/compute-desktop-content.mjs', 'published-version', 'candidate.json'],
+      { cwd: root, env: { ...process.env, GITHUB_OUTPUT: join(root, 'admission'), GITHUB_REPOSITORY: 'test/repo', GH_TOKEN: 'token' }, stdio: 'pipe' });
+    return readFileSync(join(root, 'admission'), 'utf8');
+  }
+  // Same content: the channel's version, whatever number this attempt carries.
+  expect(version({ ...receipt, installerVersion: '0.5.340' }, { ...receipt, installerVersion: '0.5.338' })).toBe('version=0.5.338\n');
+  // Another application on the channel: this run published nothing to admit.
+  expect(version(receipt, { ...receipt, sha256: 'c'.repeat(64), installerVersion: '0.5.338' })).toBe('version=\n');
+  // A legacy receipt without a version names none.
+  expect(version(receipt, { schema: 1, revision, sha256: receipt.sha256 })).toBe('version=\n');
+});

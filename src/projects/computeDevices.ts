@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
 import { openStoreHandle } from '../core/stores.js';
-import { newestComputeVersion } from '../contracts/computeDesktop.js';
+import { computeDesktopVersionSchema, newestComputeVersion } from '../contracts/computeDesktop.js';
 import { COMPUTE_LEASE_MS, COMPUTE_PAIRING_MS, computeActorSchema, computeCapabilitiesSchema,
   computeResourcesSchema, computeSessionSchema, type ComputeResources, type ComputeActor, type ComputeCapabilities, type ComputeSession, type ComputeAssignment, type ComputeAdmission } from '../contracts/computeDevice.js';
 import type { ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS compute_devices (
        (run_id IS NOT NULL AND project_id IS NOT NULL AND assignment_state IS NOT NULL)),
  FOREIGN KEY(run_id,org_id) REFERENCES project_runs(project_run_id,org_id),
  FOREIGN KEY(project_id,org_id) REFERENCES projects(project_id,org_id)
+);
+CREATE TABLE IF NOT EXISTS compute_app_admissions (
+ app_version TEXT PRIMARY KEY, admitted_at INTEGER NOT NULL, source TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS compute_device_machines (
  device_id TEXT PRIMARY KEY REFERENCES compute_devices(device_id), machine_id TEXT NOT NULL
@@ -135,7 +138,42 @@ export class ComputeDeviceStore {
 
   /** The newest admitted application release, which a manually updated desktop preview offers.
    * Admission is the one source: the download channel publishes versions before they are admitted. */
-  latestAppVersion(): string | null { return newestComputeVersion(this.policy.appVersions); }
+  /**
+   * Application versions admitted beside the deployment's own list. The
+   * environment list is read once, at start; a row here is read on every
+   * check, so the web process and every executor generation on this store
+   * admit a version the moment it is recorded, with no restart. Written only
+   * by the operator CLI on the host (`projects admit-compute`), which the
+   * release workflow reaches through the activator once it has published.
+   * Image digests have no such record: a device also needs an admitted image,
+   * and that list is the deployment's alone.
+   */
+  private recordedAppVersions(): string[] {
+    return (this.db.prepare('SELECT app_version FROM compute_app_admissions').all() as { app_version: string }[]).map(row => row.app_version);
+  }
+  private appAdmitted(version: string): boolean {
+    return this.policy.appVersions.has(version)
+      || this.db.prepare('SELECT 1 FROM compute_app_admissions WHERE app_version=?').get(version) !== undefined;
+  }
+  /** Idempotent. Returns whether the version was not admitted before. */
+  admitAppVersion(version: string, source: string): boolean {
+    computeDesktopVersionSchema.parse(version);
+    if (!/^[a-z][a-z0-9-]{0,39}$/.test(source)) throw new Error('Compute admission source invalid');
+    if (this.appAdmitted(version)) return false;
+    this.db.prepare('INSERT INTO compute_app_admissions(app_version,admitted_at,source) VALUES(?,?,?)').run(version, this.now(), source);
+    return true;
+  }
+  /**
+   * Withdraws a recorded version. A version the deployment's own list names
+   * stays admitted, and the answer says so: removing that one is an edit of
+   * the environment file and a deployment, as it always was.
+   */
+  withdrawAppVersion(version: string): { withdrawn: boolean; stillAdmitted: boolean } {
+    computeDesktopVersionSchema.parse(version);
+    const withdrawn = this.db.prepare('DELETE FROM compute_app_admissions WHERE app_version=?').run(version).changes > 0;
+    return { withdrawn, stillAdmitted: this.policy.appVersions.has(version) };
+  }
+  latestAppVersion(): string | null { return newestComputeVersion([...this.policy.appVersions, ...this.recordedAppVersions()]); }
   pairingDescription(code: string): { name: string } {
     pairingCode.parse(code);
     const row = this.db.prepare('SELECT name FROM compute_pairings WHERE code_hash=? AND expires_at>? AND org_id IS NULL')
@@ -162,7 +200,7 @@ export class ComputeDeviceStore {
         const row = this.device(device.deviceId);
         const caps = row.capabilities ? computeCapabilitiesSchema.parse(JSON.parse(row.capabilities)) : undefined;
         const availability = device.revoked ? 'access-unavailable' : !device.connected ? 'disconnected' : device.assignment ? 'busy'
-          : !device.accepting ? 'not-accepting' : !caps || !this.policy.appVersions.has(caps.appVersion) || !this.policy.imageDigests.has(caps.imageDigest) || !caps.services?.includes('retrieval')
+          : !device.accepting ? 'not-accepting' : !caps || !this.appAdmitted(caps.appVersion) || !this.policy.imageDigests.has(caps.imageDigest) || !caps.services?.includes('retrieval')
             ? 'version-incompatible' : caps.cpus < COMPUTE_RUN_RESOURCES.cpus || caps.memoryBytes < COMPUTE_RUN_RESOURCES.memoryBytes || caps.diskBytes < COMPUTE_RUN_RESOURCES.diskBytes
               ? 'resources-insufficient' : 'ready';
         return { deviceId: device.deviceId, name: device.name, revoked: device.revoked, availability,
@@ -336,7 +374,7 @@ export class ComputeDeviceStore {
     if (row.run_id) return { status: 'waiting', reason: 'busy' };
     if (!row.accepting) return { status: 'waiting', reason: 'not-accepting' };
     const capabilities = computeCapabilitiesSchema.parse(JSON.parse(row.capabilities!));
-    if (!this.policy.appVersions.has(capabilities.appVersion) || !this.policy.imageDigests.has(capabilities.imageDigest)) {
+    if (!this.appAdmitted(capabilities.appVersion) || !this.policy.imageDigests.has(capabilities.imageDigest)) {
       return { status: 'waiting', reason: 'version-incompatible' };
     }
     if (capabilities.cpus < resources.cpus || capabilities.memoryBytes < resources.memoryBytes || capabilities.diskBytes < resources.diskBytes) {
@@ -357,7 +395,7 @@ export class ComputeDeviceStore {
       if (target.kind !== 'customer-device' || target.deviceId !== row.device_id) throw new Error('Compute run target mismatch');
       this.projectAllowed(row, run.project_id);
       const capabilities = computeCapabilitiesSchema.parse(JSON.parse(row.capabilities!));
-      if (!this.policy.appVersions.has(capabilities.appVersion) || !this.policy.imageDigests.has(capabilities.imageDigest)) throw new Error('Compute version incompatible');
+      if (!this.appAdmitted(capabilities.appVersion) || !this.policy.imageDigests.has(capabilities.imageDigest)) throw new Error('Compute version incompatible');
       if (capabilities.cpus < resources.cpus || capabilities.memoryBytes < resources.memoryBytes || capabilities.diskBytes < resources.diskBytes) {
         throw new Error('Compute resources insufficient');
       }

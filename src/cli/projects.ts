@@ -57,6 +57,8 @@ import { parseCliArgs } from './args.js';
 import { parseChecklistLines, type ApprovedChecklistInput } from '../contracts/acceptanceChecklist.js';
 import { applyCheckoutDotenvForSourceEntry } from './loadDotenv.js';
 import { executorSocket } from '../projects/executorTransport.js';
+import { computeConfiguration } from '../projects/computeConfiguration.js';
+import { ComputeDeviceStore } from '../projects/computeDevices.js';
 
 const USAGE = `atoma projects — organisation-scoped runs
 
@@ -69,6 +71,8 @@ usage:
                           [--criteria <file>] [--db path]
   npm run projects -- publish --project <slug-or-id> --as <who> --run <run-id> [--db path]
   npm run projects -- titles [--apply] [--db path]
+  npm run projects -- admit-compute <version> [--source <name>] [--db path]
+  npm run projects -- withdraw-compute <version> [--db path]
   npm run projects -- disputes [--view rows|review] [--suite <digest>] [--since <iso>]
                                [--until <iso>] [--offset <n>] [--limit <n>] [--db path]
 
@@ -80,6 +84,19 @@ disputes:
   (possession of the machine is the credential here; the MCP tool journals
   each organisation it reads). Prints JSON. --view rows (default) carries no
   text; --view review and --suite carry UNTRUSTED model-authored text.
+
+admit-compute:
+  Records an Atoma Compute application version as admitted, beside the
+  deployment's ATOMA_COMPUTE_APP_VERSIONS list. The running server and every
+  executor read the record on their next check: no restart, no deployment.
+  Idempotent. The release workflow calls it through the host activator once
+  it has published a version; --source names who did (default: operator).
+  It admits the APPLICATION only: a computer also needs an admitted worker
+  image, and ATOMA_COMPUTE_IMAGE_DIGESTS is still edited and deployed by hand.
+
+withdraw-compute:
+  Removes such a record. Operator-only: no workflow can ask for it. A version
+  the deployment's own list names stays admitted, and the command says so.
 
 titles:
   Names every ENDED run of every organisation that has no short title yet —
@@ -385,6 +402,7 @@ async function main(): Promise<void> {
     booleanFlags: ['help', 'apply'],
     valueFlags: [
       'db',
+      'source',
       'project',
       'as',
       'run',
@@ -437,6 +455,38 @@ async function main(): Promise<void> {
         error instanceof Error ? error.message : error
       )}`
     );
+  }
+
+  if (command === 'admit-compute') {
+    const version = args.positional[0];
+    if (typeof version !== 'string' || args.positional.length !== 1) fail('usage: admit-compute <version> [--source <name>]');
+    // The deployment's own list when this shell carries it, so a version it
+    // already names is not recorded twice; the record alone otherwise.
+    const policy = computeConfiguration(process.env) ?? { appVersions: new Set<string>(), imageDigests: new Set<string>() };
+    const source = args.flags['source'] ?? 'operator';
+    let added: boolean;
+    try {
+      added = ComputeDeviceStore.open(dbPath, policy).admitAppVersion(version, source);
+    } catch (error) {
+      fail(`cannot admit Compute ${safeTerminal(version)}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    process.stdout.write(added ? `Compute ${version} admitted (${source})\n` : `Compute ${version} was already admitted\n`);
+    return;
+  }
+
+  if (command === 'withdraw-compute') {
+    const version = args.positional[0];
+    if (typeof version !== 'string' || args.positional.length !== 1) fail('usage: withdraw-compute <version>');
+    const policy = computeConfiguration(process.env) ?? { appVersions: new Set<string>(), imageDigests: new Set<string>() };
+    let outcome: { withdrawn: boolean; stillAdmitted: boolean };
+    try {
+      outcome = ComputeDeviceStore.open(dbPath, policy).withdrawAppVersion(version);
+    } catch (error) {
+      fail(`cannot withdraw Compute ${safeTerminal(version)}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    process.stdout.write(`Compute ${version}: ${outcome.withdrawn ? 'record withdrawn' : 'no record'}${
+      outcome.stillAdmitted ? '; still admitted by ATOMA_COMPUTE_APP_VERSIONS' : ''}\n`);
+    return;
   }
 
   if (command === 'list') {

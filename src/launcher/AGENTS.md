@@ -493,7 +493,7 @@ and accepting work as it slept, retrying only connection, download and Docker fa
 three minutes. A paused or disconnected computer stays so, and any command its person
 sends meanwhile wins (run c2a237fd, 2026-12-08: disconnected since one sleep).
 Unsigned previews never install updates. They show their version and the newest
-ADMITTED one (`/api/compute/desktop/version`, the maximum of
-`ATOMA_COMPUTE_APP_VERSIONS`), opening that version's release. Never the download
-channel: every content push publishes there before an operator admits it. Stable publication requires platform
+ADMITTED one (`/api/compute/desktop/version`: the environment list and the store's records), opening that
+version's release. Never the download channel: it moves before the release's `admit` job records the version
+([decision](../../docs/decisions/compute-auto-admission-2026-12-11.md)). Stable publication requires platform
 signatures and macOS notarization; images stay pinned in `computeImages.ts`.

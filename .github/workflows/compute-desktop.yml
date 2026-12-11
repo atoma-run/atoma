@@ -353,3 +353,89 @@ jobs:
           }
           if [[ "$SIGNED" == 1 ]]; then update_channel compute-desktop-stable; fi
           update_channel compute-desktop-current
+
+  # A published version the server does not admit cannot connect, and the
+  # public download already points at it. Admission used to be a hand edit of
+  # the host's environment file followed by a deployment to load it, so a
+  # version published from a push nobody was watching stayed refused (0.5.338,
+  # 2026-12-10). The key that deploys asks the host activator to record this
+  # one application version; the server reads the record on its next check.
+  # Image digests are not admitted here: a new worker image is still pinned
+  # and admitted by hand.
+  #
+  # Its OWN job, because the deployment key and host live in the `production`
+  # environment, which only `main` may enter: the publication job must stay
+  # free of that rule, and no other job of this workflow can read the key.
+  #
+  # It asks what the CHANNEL holds, not what this attempt did. A re-run after a
+  # failed admission finds the content already published and publishes
+  # nothing; it must still admit, or the failure would turn green unrepaired.
+  admit:
+    needs: [content, release]
+    if: >-
+      always() && needs.content.result == 'success'
+      && (needs.release.result == 'success' || needs.release.result == 'failure')
+      && github.ref == 'refs/heads/main' && vars.ATOMA_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: compute-desktop-admission
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: ${{ vars.ATOMA_DEPLOY_URL }}
+    env:
+      DEPLOY_HOST: ${{ vars.ATOMA_DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ vars.ATOMA_DEPLOY_PORT || '22' }}
+      DEPLOY_USER: ${{ vars.ATOMA_DEPLOY_USER }}
+      SSH_PRIVATE_KEY: ${{ secrets.ATOMA_DEPLOY_SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.ATOMA_DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.20.0
+      - uses: actions/download-artifact@v5
+        with:
+          name: compute-desktop-content
+          path: content-receipt
+      - id: published
+        name: Read the version the channel publishes for this content
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/compute-desktop-content.mjs published-version content-receipt/compute-desktop-content.json
+      - name: Nothing to admit
+        if: steps.published.outputs.version == ''
+        run: echo "The download channel does not hold this run's application; nothing was published to admit."
+      - name: Admit the published version on the production server
+        if: steps.published.outputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ steps.published.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,6}$ ]] || { echo "Not a release version: $VERSION"; exit 1; }
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo 'ATOMA_DEPLOY_HOST is missing or malformed'; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo 'ATOMA_DEPLOY_USER is missing or malformed'; exit 1; }
+          [[ "$DEPLOY_PORT" =~ ^[0-9]+$ ]] && (( DEPLOY_PORT >= 1 && DEPLOY_PORT <= 65535 )) || { echo 'ATOMA_DEPLOY_PORT is malformed'; exit 1; }
+          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]] || { echo 'The deployment key or host key is missing'; exit 1; }
+          install -d -m 0700 "$RUNNER_TEMP/ssh"
+          trap 'rm -f "$RUNNER_TEMP/ssh/id"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/id"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          chmod 0600 "$RUNNER_TEMP/ssh/id" "$RUNNER_TEMP/ssh/known_hosts"
+          ssh -i "$RUNNER_TEMP/ssh/id" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts" -o ConnectTimeout=15 \
+            -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "admit-compute $VERSION" < /dev/null
+          # The command succeeding proves the record; this proves the RUNNING
+          # server reads it. The same revision's deployment usually restarts
+          # the server at this very moment, so wait for it: five minutes covers
+          # the executor and web health loops and the service's stop timeout.
+          # Publication is serialized and versions only grow, so the newest
+          # admitted version is this one.
+          for attempt in {1..60}; do
+            announced="$(curl --silent --max-time 10 "https://$DEPLOY_HOST/api/compute/desktop/version" || true)"
+            if [[ "$announced" == "{\"version\":\"$VERSION\"}" ]]; then echo "Server announces $VERSION"; exit 0; fi
+            sleep 5
+          done
+          echo "The server does not announce $VERSION (last answer: $announced)"; exit 1

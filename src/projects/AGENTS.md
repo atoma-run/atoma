@@ -33,7 +33,7 @@ revocation or expiry never prove workload exit or release its slot. A fresh
 connection requires an exact launcher stop report before admission. A negotiated
 transport reattachment instead retains the same live session and in-memory
 command state: credential, machine, lease, execution and authority are rechecked
-before replacing the socket; sequence acknowledgements fence retransmission.
+before replacing the socket; sequence acknowledgements fence retransmission. An application version is admitted by `ATOMA_COMPUTE_APP_VERSIONS` or a `compute_app_admissions` row, read at every check; image digests by the environment alone ([decision](../../docs/decisions/compute-auto-admission-2026-12-11.md)).
 After a compatible deployment, an authenticated resume reaches its original live owner (`computeExecutor`) through one relay over a host-derived Unix socket. Draining gateways permit their own resumes, never fresh handshakes. Existing frame/queue bounds and leases remain; no tokens or bodies persist. Missing, dead or unauthorized owners fail closed, without recreating a session or execution.
 It never allocates or renews the lease, and a newer attachment fences old sockets. Membership downgrade
 and project archival fence assignments in the same database transaction, so
