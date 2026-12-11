@@ -28,6 +28,7 @@ import { skillsDirPath, storeDbPath } from '../core/stores.js';
 import { assessShareability } from '../skills/shareability.js';
 import { exportSkillToSpec } from '../skills/exportSpec.js';
 import { parseCliArgs } from './args.js';
+import { renderTable } from './table.js';
 // The refusal stamp records compiler AND scan generation — comparing
 // against the compile hash alone made every current stamp look stale, so
 // `stats`/`show` claimed "will retry" for a skill that is in fact parked.
@@ -64,22 +65,6 @@ function parseArgs(argv: string[]): Args {
 
 function dirFrom(flags: Record<string, string>): string {
   return skillsDirPath(flags['dir']);
-}
-
-function padCell(s: string, w: number): string {
-  return s.length >= w ? s : s + ' '.repeat(w - s.length);
-}
-
-function renderTable(headers: string[], rows: string[][]): string {
-  const all = [headers, ...rows];
-  const widths = headers.map((_, col) => Math.max(...all.map((r) => r[col]!.length)));
-  const sep = widths.map((w) => '-'.repeat(w)).join('  ');
-  const lines = [
-    headers.map((h, i) => padCell(h, widths[i]!)).join('  '),
-    sep,
-    ...rows.map((r) => r.map((c, i) => padCell(c, widths[i]!)).join('  ')),
-  ];
-  return lines.join('\n');
 }
 
 const tableHeaders = ['molecule', 'id', 'kind', 'lang', 'succ', 'fail', 'refused', 'updated_at', 'description'];

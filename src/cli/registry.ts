@@ -15,6 +15,7 @@ import { setLedgerScope } from '../core/ledger.js';
 import { skillsDirPath, storeDbPath } from '../core/stores.js';
 import { SkillRegistry } from '../skills/registry.js';
 import { parseCliArgs } from './args.js';
+import { renderTable } from './table.js';
 import { AtomRegistry, type AtomType } from '../registry/atomRegistry.js';
 import { applyIdentityMerge, archiveForMerge, planIdentityMerge } from '../registry/mergeIdentities.js';
 import { capabilityDescription } from '../atoms/capability.js';
@@ -76,22 +77,6 @@ function tierFrom(flags: Record<string, string>): Tier | undefined {
     process.exit(2);
   }
   return t;
-}
-
-function padCell(s: string, w: number): string {
-  return s.length >= w ? s : s + ' '.repeat(w - s.length);
-}
-
-function renderTable(headers: string[], rows: string[][]): string {
-  const all = [headers, ...rows];
-  const widths = headers.map((_, col) => Math.max(...all.map((r) => r[col]!.length)));
-  const sep = widths.map((w) => '-'.repeat(w)).join('  ');
-  const lines = [
-    headers.map((h, i) => padCell(h, widths[i]!)).join('  '),
-    sep,
-    ...rows.map((r) => r.map((c, i) => padCell(c, widths[i]!)).join('  ')),
-  ];
-  return lines.join('\n');
 }
 
 function formatType(t: AtomType): string[] {
