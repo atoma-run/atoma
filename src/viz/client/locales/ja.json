@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "推奨値を使用",
   "compute.app.budget.nextRun": "保存した上限は、次のrunの開始時に適用されます。現在のrunには既存の上限が維持されます。",
   "compute.app.budget.active": "現在のrun：{{cpus}} CPU・{{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "このrunが完了すると、別のリクエストを送信できます。",
   "detail.readable.topology.deep": "リクエストは、委任された小さなタスクに分けて処理されます。",
   "detail.readable.topology.short": "リクエストは、より短い実行経路で処理されます。",
   "detail.readable.priorSuccesses_one": "過去の成功：{{count}}件",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}}ファイル",
   "assistant.readRunsLoading": "承認できるようになる前に、これらのrunの詳細を読み込んでいます。",
   "assistant.readRunsUnavailable": "これらのrunの詳細を読み込めませんでした。承認するにはページを再読み込みしてください。",
-  "assistant.proposalReplaced": "この提案は変更されたばかりです。承認する前に確認してください。"
+  "assistant.proposalReplaced": "この提案は変更されたばかりです。承認する前に確認してください。",
+  "assistant.liveRun": "現在のrun",
+  "assistant.runCost": "現在までのコスト：${{cost}}",
+  "assistant.viewRequest": "リクエストを表示"
 }

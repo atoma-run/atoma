@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "Использовать рекомендуемые значения",
   "compute.app.budget.nextRun": "Сохранённые ограничения применятся при запуске следующего run. Ограничения текущего run не изменятся.",
   "compute.app.budget.active": "Текущий run: {{cpus}} CPU · {{memory}} ГиБ",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "Вы сможете отправить другой запрос после завершения этого run.",
   "detail.readable.topology.deep": "Запрос выполняется через меньшие делегированные задачи.",
   "detail.readable.topology.short": "Запрос выполняется по более короткому пути.",
   "detail.readable.priorSuccesses_one": "{{count}} предыдущий успешный результат",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "Файлов: {{count}}",
   "assistant.readRunsLoading": "Загружаются подробные сведения об этих run. После этого вы сможете их подтвердить.",
   "assistant.readRunsUnavailable": "Не удалось загрузить подробные сведения об этих run. Чтобы подтвердить их, перезагрузите страницу.",
-  "assistant.proposalReplaced": "Это предложение только что изменилось. Прочитайте его перед подтверждением."
+  "assistant.proposalReplaced": "Это предложение только что изменилось. Прочитайте его перед подтверждением.",
+  "assistant.liveRun": "Текущий run",
+  "assistant.runCost": "Текущая стоимость: ${{cost}}",
+  "assistant.viewRequest": "Просмотреть запрос"
 }

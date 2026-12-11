@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "استخدام القيم الموصى بها",
   "compute.app.budget.nextRun": "تُطبّق الحدود المحفوظة عند بدء run التالي. يحتفظ run الحالي بحدوده.",
   "compute.app.budget.active": "run الحالي: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "يمكنك إرسال طلب آخر عند انتهاء run الحالي.",
   "detail.readable.topology.deep": "يُعالَج الطلب من خلال مهام أصغر مفوّضة.",
   "detail.readable.topology.short": "يستخدم الطلب مسار تنفيذ أقصر.",
   "detail.readable.priorSuccesses_one": "{{count}} نجاح سابق",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "عدد الملفات: {{count}}",
   "assistant.readRunsLoading": "جارٍ تحميل تفاصيل عناصر run هذه قبل أن تتمكن من الموافقة.",
   "assistant.readRunsUnavailable": "تعذّر تحميل تفاصيل عناصر run هذه. أعد تحميل الصفحة للموافقة.",
-  "assistant.proposalReplaced": "تغيّر هذا الاقتراح للتو. اقرأه قبل الموافقة عليه."
+  "assistant.proposalReplaced": "تغيّر هذا الاقتراح للتو. اقرأه قبل الموافقة عليه.",
+  "assistant.liveRun": "run الحالي",
+  "assistant.runCost": "التكلفة حتى الآن: ${{cost}}",
+  "assistant.viewRequest": "عرض الطلب"
 }

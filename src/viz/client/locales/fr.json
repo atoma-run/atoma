@@ -2433,7 +2433,7 @@
   "compute.app.budget.active": "Run en cours : {{cpus}} processeurs · {{memory}} Gio",
   "compute.hostedBeta": "Indisponible pendant la bêta. Contacte Atoma pour demander de la puissance de calcul sur les serveurs Atoma.",
   "compute.contact": "Contacter Atoma",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "Tu pourras envoyer une autre demande une fois ce run terminé.",
   "detail.readable.topology.deep": "La demande est traitée au moyen de petites tâches déléguées.",
   "detail.readable.topology.short": "La demande suit un chemin d’exécution plus court.",
   "detail.readable.priorSuccesses_one": "{{count}} réussite précédente",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}} fichiers",
   "assistant.readRunsLoading": "Chargement des détails de ces runs avant que tu puisses approuver.",
   "assistant.readRunsUnavailable": "Impossible de charger les détails de ces runs. Recharge la page pour approuver.",
-  "assistant.proposalReplaced": "Cette proposition vient de changer. Lis-la avant d’approuver."
+  "assistant.proposalReplaced": "Cette proposition vient de changer. Lis-la avant d’approuver.",
+  "assistant.liveRun": "Run en cours",
+  "assistant.runCost": "Coût jusqu’ici : ${{cost}}",
+  "assistant.viewRequest": "Voir la demande"
 }

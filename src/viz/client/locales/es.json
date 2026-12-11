@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "Usar valores recomendados",
   "compute.app.budget.nextRun": "Los límites guardados se aplican cuando se inicia el próximo run. El run actual conserva sus límites.",
   "compute.app.budget.active": "Run actual: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "Puedes enviar otra solicitud cuando finalice este run.",
   "detail.readable.topology.deep": "La solicitud se gestiona mediante tareas más pequeñas y delegadas.",
   "detail.readable.topology.short": "La solicitud utiliza una ruta de ejecución más corta.",
   "detail.readable.priorSuccesses_one": "{{count}} éxito anterior",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}} archivos",
   "assistant.readRunsLoading": "Cargando los detalles de estos runs antes de que puedas aprobarlos.",
   "assistant.readRunsUnavailable": "No se pudieron cargar los detalles de estos runs. Recarga la página para aprobarlos.",
-  "assistant.proposalReplaced": "Esta propuesta acaba de cambiar. Léela antes de aprobarla."
+  "assistant.proposalReplaced": "Esta propuesta acaba de cambiar. Léela antes de aprobarla.",
+  "assistant.liveRun": "Run actual",
+  "assistant.runCost": "Coste hasta ahora: ${{cost}}",
+  "assistant.viewRequest": "Ver solicitud"
 }

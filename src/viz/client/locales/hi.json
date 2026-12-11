@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "अनुशंसित मान इस्तेमाल करें",
   "compute.app.budget.nextRun": "सहेजी गई सीमाएँ अगला run शुरू होने पर लागू होंगी। मौजूदा run की सीमाएँ बनी रहेंगी।",
   "compute.app.budget.active": "मौजूदा run: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "यह run पूरा होने के बाद आप दूसरा अनुरोध भेज सकते हैं।",
   "detail.readable.topology.deep": "अनुरोध को छोटे, सौंपे गए कार्यों के माध्यम से संभाला जाता है।",
   "detail.readable.topology.short": "अनुरोध छोटे निष्पादन पथ का उपयोग करता है।",
   "detail.readable.priorSuccesses_one": "पिछली {{count}} सफलता",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}} फ़ाइलें",
   "assistant.readRunsLoading": "आपके अनुमोदन से पहले इन run का विवरण लोड किया जा रहा है।",
   "assistant.readRunsUnavailable": "इन run का विवरण लोड नहीं किया जा सका। अनुमोदन के लिए पेज फिर से लोड करें।",
-  "assistant.proposalReplaced": "यह प्रस्ताव अभी बदला है। अनुमोदन से पहले इसे पढ़ें।"
+  "assistant.proposalReplaced": "यह प्रस्ताव अभी बदला है। अनुमोदन से पहले इसे पढ़ें।",
+  "assistant.liveRun": "मौजूदा run",
+  "assistant.runCost": "अब तक की लागत: ${{cost}}",
+  "assistant.viewRequest": "अनुरोध देखें"
 }

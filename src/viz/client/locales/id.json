@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "Gunakan nilai yang disarankan",
   "compute.app.budget.nextRun": "Batas yang disimpan berlaku saat run berikutnya dimulai. Run saat ini tetap menggunakan batasnya.",
   "compute.app.budget.active": "Run saat ini: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "Anda dapat mengirim permintaan lain setelah run ini selesai.",
   "detail.readable.topology.deep": "Permintaan ditangani melalui tugas-tugas lebih kecil yang didelegasikan.",
   "detail.readable.topology.short": "Permintaan menggunakan jalur eksekusi yang lebih singkat.",
   "detail.readable.priorSuccesses_one": "{{count}} keberhasilan sebelumnya",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}} file",
   "assistant.readRunsLoading": "Memuat detail run ini sebelum Anda dapat menyetujui.",
   "assistant.readRunsUnavailable": "Detail run ini tidak dapat dimuat. Muat ulang halaman untuk menyetujui.",
-  "assistant.proposalReplaced": "Proposal ini baru saja berubah. Baca sebelum menyetujui."
+  "assistant.proposalReplaced": "Proposal ini baru saja berubah. Baca sebelum menyetujui.",
+  "assistant.liveRun": "Run saat ini",
+  "assistant.runCost": "Biaya sejauh ini: ${{cost}}",
+  "assistant.viewRequest": "Lihat permintaan"
 }

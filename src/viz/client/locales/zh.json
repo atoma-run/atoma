@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "使用推荐值",
   "compute.app.budget.nextRun": "已保存的限制将在下一个 run 启动时生效。当前 run 仍使用现有限制。",
   "compute.app.budget.active": "当前 run：{{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "此 run 完成后，你可以发送其他请求。",
   "detail.readable.topology.deep": "该请求通过委派的较小任务进行处理。",
   "detail.readable.topology.short": "该请求采用较短的执行路径。",
   "detail.readable.priorSuccesses_one": "此前成功{{count}}次",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}}个文件",
   "assistant.readRunsLoading": "正在加载这些run的详细信息，加载完成后方可批准。",
   "assistant.readRunsUnavailable": "无法加载这些run的详细信息。请重新加载页面后再批准。",
-  "assistant.proposalReplaced": "此提案刚刚发生变更。请阅读后再批准。"
+  "assistant.proposalReplaced": "此提案刚刚发生变更。请阅读后再批准。",
+  "assistant.liveRun": "当前 run",
+  "assistant.runCost": "当前费用：${{cost}}",
+  "assistant.viewRequest": "查看请求"
 }

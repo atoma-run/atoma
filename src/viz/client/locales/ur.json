@@ -2433,7 +2433,7 @@
   "compute.app.budget.recommended": "تجویز کردہ اقدار استعمال کریں",
   "compute.app.budget.nextRun": "محفوظ کردہ حدود اگلا run شروع ہونے پر لاگو ہوں گی۔ موجودہ run کی حدود برقرار رہیں گی۔",
   "compute.app.budget.active": "موجودہ run: {{cpus}} CPU · {{memory}} GiB",
-  "assistant.runInProgress": "",
+  "assistant.runInProgress": "یہ run مکمل ہونے پر آپ ایک اور درخواست بھیج سکتے ہیں۔",
   "detail.readable.topology.deep": "درخواست کو چھوٹے، تفویض کردہ کاموں کے ذریعے نمٹایا جاتا ہے۔",
   "detail.readable.topology.short": "درخواست مختصر عملی راستہ استعمال کرتی ہے۔",
   "detail.readable.priorSuccesses_one": "{{count}} پچھلی کامیابی",
@@ -2904,5 +2904,8 @@
   "assistant.readRunFiles_other": "{{count}} فائلیں",
   "assistant.readRunsLoading": "منظوری دینے سے پہلے ان runs کی تفصیلات لوڈ ہو رہی ہیں۔",
   "assistant.readRunsUnavailable": "ان runs کی تفصیلات لوڈ نہیں ہو سکیں۔ منظوری دینے کے لیے صفحہ دوبارہ لوڈ کریں۔",
-  "assistant.proposalReplaced": "یہ تجویز ابھی تبدیل ہوئی ہے۔ منظوری دینے سے پہلے اسے پڑھیں۔"
+  "assistant.proposalReplaced": "یہ تجویز ابھی تبدیل ہوئی ہے۔ منظوری دینے سے پہلے اسے پڑھیں۔",
+  "assistant.liveRun": "موجودہ run",
+  "assistant.runCost": "اب تک لاگت: ${{cost}}",
+  "assistant.viewRequest": "درخواست دیکھیں"
 }
