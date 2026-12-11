@@ -12,6 +12,7 @@ Neighbours:
 - [`src/tools`](../tools/AGENTS.md) — the writers bound by these merge rules
 - [`src/platform`](../platform/AGENTS.md) — the closed event-kind vocabulary
 - [`src/atoms`](../atoms/AGENTS.md) — the plan and verdict shapes
+- [`src/core`](../core/AGENTS.md) — the model catalogue `tierModels.ts` validates a selection against; the one import this subtree takes from outside itself
 
 `runInitialState.ts` binds complete sealed launch bytes, data-only context,
 resolved criteria and continuation metadata to the original run scope. Its strict
