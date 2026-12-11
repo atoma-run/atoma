@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -801,6 +802,24 @@ describe('trust in the store: legacy sidecars, one transaction, body-bound rows'
       expect(readMetaRow(store(), 'Water', 'earned')).toBeNull();
     }
   );
+
+  it('a recipe nothing ever dated reads its body\'s last write, not the reader\'s clock', () => {
+    // A body on disk with no row and only a RETIRED sidecar: a store replaced
+    // under a kept skills tree. Every listing used to stamp it with "now".
+    const skillDir = join(dir, 'Water', 'undated');
+    mkdirSync(skillDir, { recursive: true });
+    const body = join(skillDir, 'SKILL.md');
+    writeFileSync(body, '---\nname: undated\ndescription: d\nwhen_to_use: w\nkind: llm\n---\nbody\n', 'utf8');
+    writeFileSync(join(skillDir, IMPORTED_META_FILENAME), '{"successes": 4, "failures": 0, "updatedAt": "2026-09-01T00:00:00.000Z"}', 'utf8');
+    const written = new Date('2026-09-07T14:27:00.000Z');
+    utimesSync(body, written, written);
+    const reg = new SkillRegistry(dir);
+    const first = reg.loadFor('Water')[0]!;
+    expect(first).toMatchObject({ successes: 0, failures: 0, updatedAt: '2026-09-07T14:27:00.000Z' });
+    expect(reg.loadFor('Water')[0]!.updatedAt).toBe(first.updatedAt);
+    // Reading stays a read: no row was created to make the date stick.
+    expect(readMetaRow(store(), 'Water', 'undated')).toBeNull();
+  });
 
   it('a row, once present, is the truth: a sidecar written beside it later is never read', () => {
     const reg = new SkillRegistry(dir);

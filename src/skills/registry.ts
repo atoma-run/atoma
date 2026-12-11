@@ -489,7 +489,12 @@ export class SkillRegistry {
       try {
         const text = readFileSync(skillFile, 'utf8');
         const { frontmatter, body } = parseFrontmatter(text);
-        const meta = rows.get(entry) ?? readMeta(join(skillDir, LEGACY_META_FILENAME));
+        // No row and no readable sidecar means nothing ever recorded a time for
+        // this recipe; its body's last write is the one dated fact on disk.
+        // Answering "now" made every listing restamp it with the reader's clock.
+        const meta =
+          rows.get(entry) ??
+          readMeta(join(skillDir, LEGACY_META_FILENAME), () => statSync(skillFile).mtime.toISOString());
         const fallbackPath = join(skillDir, FALLBACK_FILENAME);
         const fallbackBody = existsSync(fallbackPath)
           ? readFileSync(fallbackPath, 'utf8').trim()
@@ -1439,8 +1444,8 @@ export function writeMetaAtomic(path: string, meta: SkillMeta): void {
 }
 
 /** Read a legacy sidecar tolerantly: absent → zeros, unreadable → warn and zeros. */
-function readMeta(path: string): SkillMeta {
-  if (!existsSync(path)) return { successes: 0, failures: 0, updatedAt: nowIso() };
+function readMeta(path: string, unrecordedAt: () => string = nowIso): SkillMeta {
+  if (!existsSync(path)) return { successes: 0, failures: 0, updatedAt: unrecordedAt() };
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown;
     assertSkillMetaShape(parsed);
@@ -1502,7 +1507,7 @@ function readMeta(path: string): SkillMeta {
     console.warn(
       `[skills] unreadable ${path} (${(err as Error).message}) — counters left ALONE rather than reset. Repair it by hand or check \`npm run ledger -- tail\`.`
     );
-    return { successes: 0, failures: 0, updatedAt: nowIso() };
+    return { successes: 0, failures: 0, updatedAt: unrecordedAt() };
   }
 }
 
