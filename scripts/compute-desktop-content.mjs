@@ -121,9 +121,37 @@ export function publicationDecision(current, previous, isAncestor, latest = prev
   });
 }
 
+/** A target locale catalog: what the translation job, and nothing else, writes. */
+const TARGET_CATALOG = /^src\/viz\/client\/locales\/(?!en\.json$)[^/]+\.json$/;
+
+/**
+ * The revision whose CI verdict covers `head`. A translation commit carries
+ * `[skip ci]`, so no CI run ever exists for it; it adds only target catalogs
+ * to a revision that has one. Walk back over such commits to that revision.
+ * A commit touching anything else, a merge and a root commit answer for
+ * themselves.
+ */
+export function ciRevision(head, filesOf, parentsOf) {
+  let revision = head;
+  for (;;) {
+    const parents = parentsOf(revision);
+    const files = filesOf(revision);
+    if (parents.length !== 1 || files.length === 0 || !files.every(file => TARGET_CATALOG.test(file))) return revision;
+    revision = parents[0];
+  }
+}
+
 async function main() {
   const [command, file] = process.argv.slice(2);
-  if (!file) throw new Error('Expected record, compare or publish followed by a receipt path');
+  if (!file) throw new Error('Expected record, compare or publish followed by a receipt path, or ci-revision followed by a revision');
+  if (command === 'ci-revision') {
+    const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    const lines = text => text.split('\n').filter(Boolean);
+    process.stdout.write(`${ciRevision(git('rev-parse', file),
+      revision => lines(git('diff-tree', '--no-commit-id', '--name-only', '-r', '--root', revision)),
+      revision => git('rev-list', '--parents', '-n', '1', revision).split(' ').slice(1))}\n`);
+    return;
+  }
   if (command === 'record') {
     const revision = process.env.GITHUB_SHA ?? execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     await writeFile(file, `${JSON.stringify(await desktopContent(process.cwd(), revision))}\n`);

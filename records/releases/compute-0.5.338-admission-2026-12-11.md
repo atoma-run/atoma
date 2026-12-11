@@ -40,3 +40,8 @@ A release can still be published by a push whose own diff has nothing to do
 with the desktop application, whenever a `[skip ci]` commit changed the bundle
 before it. The person pushing sees a records-only diff and has no reason to
 look for a new version to admit.
+
+Closed the same day for the translation job: a push with values awaiting
+translation no longer publishes, and the job starts the Compute desktop
+workflow on the commit it lands (`after_translation`). One release per copy
+change, published by a run that names its cause. Admission stays manual.

@@ -186,3 +186,9 @@ serialized and rechecks the current channel: identical content is skipped, and
 an older build cannot replace a newer published revision. Later unrelated
 commits do not invalidate an application's installer. A failed publication is
 retried by a subsequent push while its application content remains unpublished.
+
+The translated catalogs are part of the application. A push that leaves values
+awaiting translation publishes nothing: the translation job fills them in a
+`[skip ci]` commit, then starts this workflow itself, which publishes once, after
+the CI of the revision that commit was added to. Until the catalogs are complete
+no push publishes; a manual dispatch with `preview` or `publish` still does.

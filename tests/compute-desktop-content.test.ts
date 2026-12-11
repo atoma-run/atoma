@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { CONTENT_ASSET, desktopContent, nativeDependencies, publicationDecision, publishedContent, readContent } from '../scripts/compute-desktop-content.mjs';
+import { CONTENT_ASSET, ciRevision, desktopContent, nativeDependencies, publicationDecision, publishedContent, readContent } from '../scripts/compute-desktop-content.mjs';
 
 const repository = resolve(import.meta.dirname, '..');
 const revision = 'a'.repeat(40);
@@ -169,4 +169,46 @@ it('uses real Git ancestry and the production publication CLI when later pushes 
   expect(decision({ ...receipt, revision: older }, { ...receipt, revision: newer }, true)).toBe('publish=false\n');
   write('history.txt', 'unreleased branch'); git('checkout', '-qb', 'unreleased'); git('commit', '-qam', 'unreleased');
   expect(decision({ ...receipt, revision: git('rev-parse', 'HEAD') }, { ...receipt, revision: newer }, true)).toBe('publish=false\n');
+});
+
+it('reads the CI verdict of the revision a translation commit added its catalogs to', () => {
+  const history: Record<string, { parents: string[]; files: string[] }> = {
+    root: { parents: [], files: ['src/viz/client/locales/fr.json'] },
+    english: { parents: ['root'], files: ['src/viz/client/locales/en.json', 'src/viz/client/locales/fr.json'] },
+    translated: { parents: ['english'], files: ['src/viz/client/locales/fr.json', 'src/viz/client/locales/zh.json'] },
+    retried: { parents: ['translated'], files: ['src/viz/client/locales/ur.json'] },
+    server: { parents: ['retried'], files: ['src/mcp/run.ts'] },
+    merge: { parents: ['server', 'english'], files: [] },
+    nested: { parents: ['retried'], files: ['src/viz/client/locales/extra/fr.json'] },
+  };
+  const walk = (head: string) => ciRevision(head, (revision: string) => history[revision]!.files, (revision: string) => history[revision]!.parents);
+  expect(walk('translated')).toBe('english');
+  expect(walk('retried')).toBe('english');
+  // An English change, a server change, a merge and a root commit have their own verdict.
+  expect(walk('english')).toBe('english');
+  expect(walk('server')).toBe('server');
+  expect(walk('merge')).toBe('merge');
+  expect(walk('root')).toBe('root');
+  expect(walk('nested')).toBe('nested');
+});
+
+it('walks real Git history through the CLI, past a [skip ci] translation commit', () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const cli = (head: string) => execFileSync(process.execPath, ['scripts/compute-desktop-content.mjs', 'ci-revision', head], { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
+  write('src/viz/client/locales/en.json', '{"a":"A"}'); write('src/viz/client/locales/fr.json', '{"a":""}');
+  git('add', 'src/viz/client/locales'); git('commit', '-qm', 'English copy'); const english = git('rev-parse', 'HEAD');
+  write('src/viz/client/locales/fr.json', '{"a":"Un"}'); git('commit', '-qam', 'chore(i18n): auto-translate missing locale values [skip ci]');
+  expect(cli('HEAD')).toBe(english);
+  write('history.txt', 'a later server push'); git('commit', '-qam', 'server'); const server = git('rev-parse', 'HEAD');
+  expect(cli('HEAD')).toBe(server);
+});
+
+it('keeps the translation job and the desktop workflow on one input name', () => {
+  // Neither side can be run here; a rename on one side alone would silently
+  // return to publishing the translated application from the next push.
+  const desktop = readFileSync(join(repository, '.github/workflows/compute-desktop.yml'), 'utf8');
+  const ci = readFileSync(join(repository, '.github/workflows/ci.yml'), 'utf8');
+  expect(desktop).toMatch(/^ {6}after_translation:$/m);
+  expect(ci).toContain('gh workflow run compute-desktop.yml --ref "${{ github.ref_name }}" -f after_translation=true');
+  expect(desktop).toContain('node scripts/i18n.mjs check --require-complete');
 });

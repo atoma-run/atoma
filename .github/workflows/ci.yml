@@ -236,6 +236,8 @@ jobs:
     permissions:
       # Job-level: this job commits translations; the rest of CI stays read-only.
       contents: write
+      # And starts the Compute desktop workflow on the commit it landed.
+      actions: write
     concurrency:
       # Run-level group instead of the workflow's branch group: two pushes to
       # main may safely overlap elsewhere, but never two translation commits.
@@ -316,6 +318,8 @@ jobs:
         # Save partial progress even when translation or verification failed.
         # A successful commit must not erase either earlier step's failure.
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "atoma-i18n-bot"
           git config user.email "actions@github.com"
@@ -337,6 +341,14 @@ jobs:
               if git -c user.name="atoma-i18n-bot" -c user.email="actions@github.com" \
                   pull --rebase --autostash origin "${{ github.ref_name }}" && \
                  git push origin "HEAD:${{ github.ref_name }}"; then
+                # `[skip ci]` keeps this commit from starting any workflow, and
+                # the catalogs are part of the Compute desktop application: left
+                # alone, the translated application was published by the next
+                # unrelated push (0.5.338, 2026-12-10). Start its workflow here;
+                # it publishes only if the application changed. A refused start
+                # is a warning, not a red job: the next push still publishes.
+                gh workflow run compute-desktop.yml --ref "${{ github.ref_name }}" -f after_translation=true \
+                  || echo "::warning::Could not start the Compute desktop workflow; the next push to main publishes the translated application."
                 exit 0
               fi
               git rebase --abort 2>/dev/null || true

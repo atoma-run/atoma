@@ -17,6 +17,10 @@ on:
         description: Publish the signed stable desktop release
         type: boolean
         default: false
+      after_translation:
+        description: Started by the translation job - publish like a push, only if the application changed
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -73,6 +77,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.legacy.outputs.changed || steps.compare.outputs.changed }}
+      pending: ${{ steps.translations.outputs.pending }}
     env:
       ATOMA_COMPUTE_SIGNED: ${{ needs.signing.outputs.signed }}
       ATOMA_COMPUTE_BUILD_NUMBER: ${{ github.run_number }}
@@ -109,6 +114,18 @@ jobs:
             GITHUB_SHA="$BASELINE" node "$receipt" record "$RUNNER_TEMP/previous-content.json"
           )
           node "$receipt" compare-local compute-desktop-content.json "$RUNNER_TEMP/previous-content.json"
+      # The target catalogs are bundled, and the translation job fills them
+      # in a `[skip ci]` commit some thirty minutes after an English change.
+      # Publishing on the push shipped a half-translated application, and the
+      # translated one was then published by whichever push came next, from a
+      # diff that had nothing to do with it (0.5.338, 2026-12-10). A push with
+      # values awaiting translation publishes nothing; the translation job
+      # starts this workflow again once its commit has landed.
+      - id: translations
+        name: Hold publication while target catalogs await translation
+        run: |
+          if node scripts/i18n.mjs check --require-complete; then pending=false; else pending=true; fi
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: compute-desktop-content
@@ -117,7 +134,11 @@ jobs:
 
   desktop:
     needs: [signing, content]
-    if: needs.content.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+    # A pull request still builds its installers with values awaiting
+    # translation: nothing is published from it. A manual start always builds.
+    if: >-
+      (needs.content.outputs.changed == 'true' && (github.event_name == 'pull_request' || needs.content.outputs.pending != 'true'))
+      || (github.event_name == 'workflow_dispatch' && !inputs.after_translation)
     strategy:
       fail-fast: false
       matrix:
@@ -218,7 +239,10 @@ jobs:
             dist/compute-installers/*.sha256
           if-no-files-found: error
   release:
-    if: (needs.content.outputs.changed == 'true' && github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.preview))
+    if: >-
+      (needs.content.outputs.changed == 'true' && needs.content.outputs.pending != 'true'
+        && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.after_translation)))
+      || (github.event_name == 'workflow_dispatch' && (inputs.publish || inputs.preview))
     needs: [signing, content, desktop]
     concurrency:
       group: compute-desktop-publication
@@ -232,14 +256,21 @@ jobs:
         with:
           fetch-depth: 0
       - name: Wait for the same revision's main CI
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || inputs.after_translation
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REVISION: ${{ github.sha }}
+          AFTER_TRANSLATION: ${{ inputs.after_translation }}
         run: |
           set -euo pipefail
+          # No CI run exists for a `[skip ci]` translation commit: wait for the
+          # verdict of the revision it added its catalogs to.
+          if [[ "$AFTER_TRANSLATION" == true ]]; then
+            REVISION="$(node scripts/compute-desktop-content.mjs ci-revision "$REVISION")"
+            echo "CI verdict read from $REVISION"
+          fi
           for attempt in {1..120}; do
             result="$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?head_sha=${REVISION}&event=push&per_page=10" --jq '.workflow_runs[0].conclusion // "pending"')"
             case "$result" in
