@@ -30,7 +30,7 @@
     {
       "id": "mcp",
       "type": "messagebus",
-      "label": "MCP stdio",
+      "label": "MCP server",
       "sublabel": "the one MCP over HTTP",
       "row": 0,
       "col": 1
@@ -132,18 +132,18 @@
       "col": 1
     },
     {
-      "id": "github",
-      "type": "external",
-      "label": "GitHub",
-      "sublabel": "GitHub App install",
-      "row": 4,
-      "col": 2
-    },
-    {
       "id": "connectors",
       "type": "external",
       "label": "Connectors",
       "sublabel": "customer MCP servers",
+      "row": 4,
+      "col": 2
+    },
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub",
+      "sublabel": "GitHub App install",
       "row": 4,
       "col": 3
     },
@@ -215,8 +215,8 @@
       "wraps": [
         "auth",
         "projects",
-        "github",
-        "connectors"
+        "connectors",
+        "github"
       ]
     },
     {
@@ -290,7 +290,9 @@
     },
     {
       "from": "github",
-      "to": "projects"
+      "to": "projects",
+      "fromSide": "bottom",
+      "toSide": "bottom"
     },
     {
       "from": "projects",
@@ -300,7 +302,9 @@
     {
       "from": "connectors",
       "to": "tools",
-      "variant": "security"
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
       "from": "projects",
@@ -312,7 +316,9 @@
     },
     {
       "from": "supervisor",
-      "to": "platform"
+      "to": "platform",
+      "fromSide": "bottom",
+      "toSide": "bottom"
     },
     {
       "from": "supervisor",

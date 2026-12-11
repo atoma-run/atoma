@@ -4812,7 +4812,7 @@
 ]]></style>
 
         <title id="archify-diagram-title">atoma</title>
-        <desc id="archify-diagram-description">17 subsystems, each under its own AGENTS.md contract</desc>
+        <desc id="archify-diagram-description">19 subsystems, each under its own AGENTS.md contract</desc>
         <!-- Definitions -->
         <defs>
           <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
@@ -4844,9 +4844,9 @@
 
         <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="3" data-composition-frame-label="Container isolation" x="18" y="462" width="384" height="110" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="4" data-composition-frame-label="Gated control plane" x="18" y="586" width="588" height="110" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="4" data-composition-frame-label="Gated control plane" x="18" y="586" width="792" height="110" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="5" data-composition-frame-label="Audit and live watch" x="18" y="710" width="384" height="110" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="5" data-composition-frame-label="Audit, live watch and self-repair" x="18" y="710" width="588" height="110" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
         <path data-edge-from="cli" data-edge-to="run" data-edge-key="0" data-composition-points="101,180;101,244" d="M 101 180 L 101 244" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
@@ -4858,12 +4858,16 @@
         <path data-edge-from="atoms" data-edge-to="registry" data-edge-key="6" data-composition-points="312,304;312,368" d="M 312 304 L 312 368" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="atoms" data-edge-to="skills" data-edge-key="7" data-composition-points="372,281;414,281;414,398;456,398" d="M 372 281 L 406 281 Q 414 281 414 289 L 414 390 Q 414 398 422 398 L 456 398" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="contracts" data-edge-to="core" data-edge-key="8" data-composition-points="660,398;618,398;618,274;576,274" d="M 660 398 L 626 398 Q 618 398 618 390 L 618 282 Q 618 274 610 274 L 576 274" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="tools" data-edge-to="launcher" data-edge-key="9" data-composition-points="108,428;108,492" d="M 108 428 L 108 492" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="tools" data-edge-to="launcher" data-edge-key="9" data-composition-points="101,428;101,492" d="M 101 428 L 101 492" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="launcher" data-edge-to="preview" data-edge-key="10" data-composition-points="168,522;252,522" d="M 168 522 L 252 522" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         <path data-edge-from="auth" data-edge-to="projects" data-edge-key="11" data-composition-points="168,639;252,639" d="M 168 639 L 252 639" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
-        <path data-edge-from="github" data-edge-to="projects" data-edge-key="12" data-composition-points="456,646;372,646" d="M 456 646 L 372 646" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="projects" data-edge-to="platform" data-edge-key="13" data-composition-points="252,653;210,653;210,763;168,763" d="M 252 653 L 218 653 Q 210 653 210 661 L 210 755 Q 210 763 202 763 L 168 763" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="sentinel" data-edge-to="platform" data-edge-key="14" data-composition-points="252,777;168,777" d="M 252 777 L 168 777" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="github" data-edge-to="projects" data-edge-key="12" data-composition-points="720,676;720,700;312,700;312,676" d="M 720 676 L 720 692 Q 720 700 712 700 L 320 700 Q 312 700 312 692 L 312 676" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="projects" data-edge-to="connectors" data-edge-key="13" data-composition-points="372,646;456,646" d="M 372 646 L 456 646" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="connectors" data-edge-to="tools" data-edge-key="14" data-composition-points="516,616;516,452;115,452;115,428" d="M 516 616 L 516 460 Q 516 452 508 452 L 123 452 Q 115 452 115 444 L 115 428" class="a-security" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="projects" data-edge-to="platform" data-edge-key="15" data-composition-points="252,653;210,653;210,763;168,763" d="M 252 653 L 218 653 Q 210 653 210 661 L 210 755 Q 210 763 202 763 L 168 763" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="sentinel" data-edge-to="platform" data-edge-key="16" data-composition-points="252,777;168,777" d="M 252 777 L 168 777" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="supervisor" data-edge-to="platform" data-edge-key="17" data-composition-points="516,800;516,824;108,824;108,800" d="M 516 800 L 516 816 Q 516 824 508 824 L 116 824 Q 108 824 108 816 L 108 800" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="supervisor" data-edge-to="sentinel" data-edge-key="18" data-composition-points="456,770;372,770" d="M 456 770 L 372 770" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
         <!-- Components -->
         <g id="node-cli" data-node-id="cli" data-node-label="CLI" tabindex="0" role="button" aria-label="Focus CLI, operator commands, Entry surfaces" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="operator commands" data-node-context="Entry surfaces">
@@ -4880,8 +4884,8 @@
         <text data-detail="context" x="108" y="164" class="t-muted" font-size="9" text-anchor="middle">operator commands</text>
         </g>
 
-        <g id="node-mcp" data-node-id="mcp" data-node-label="MCP stdio" tabindex="0" role="button" aria-label="Focus MCP stdio, stdio control plane, Entry surfaces" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="stdio control plane" data-node-context="Entry surfaces">
-          <title>MCP stdio · stdio control plane · Entry surfaces</title>
+        <g id="node-mcp" data-node-id="mcp" data-node-label="MCP server" tabindex="0" role="button" aria-label="Focus MCP server, the one MCP over HTTP, Entry surfaces" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="the one MCP over HTTP" data-node-context="Entry surfaces">
+          <title>MCP server · the one MCP over HTTP · Entry surfaces</title>
           <rect x="252" y="120" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="252" y="120" width="120" height="60" rx="6" class="c-messagebus" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(258 126) scale(0.6875)">
@@ -4890,8 +4894,8 @@
             <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="312" y="148" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">MCP stdio</text>
-        <text data-detail="context" x="312" y="164" class="t-muted" font-size="9" text-anchor="middle">stdio control plane</text>
+          <text data-node-label="" data-detail-anchor="" x="312" y="148" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">MCP server</text>
+        <text data-detail="context" x="312" y="164" class="t-muted" font-size="8.8" text-anchor="middle">the one MCP over HTTP</text>
         </g>
 
         <g id="node-viz" data-node-id="viz" data-node-label="Web console" tabindex="0" role="button" aria-label="Focus Web console, trace projection, Entry surfaces" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="trace projection" data-node-context="Entry surfaces">
@@ -5035,20 +5039,32 @@
         <text data-detail="context" x="312" y="660" class="t-muted" font-size="9" text-anchor="middle">org-scoped projects</text>
         </g>
 
-        <g id="node-github" data-node-id="github" data-node-label="GitHub" tabindex="0" role="button" aria-label="Focus GitHub, GitHub App install, Gated control plane" aria-pressed="false" data-node-kind="external" data-node-sublabel="GitHub App install" data-node-context="Gated control plane">
-          <title>GitHub · GitHub App install · Gated control plane</title>
+        <g id="node-connectors" data-node-id="connectors" data-node-label="Connectors" tabindex="0" role="button" aria-label="Focus Connectors, customer MCP servers, Gated control plane" aria-pressed="false" data-node-kind="external" data-node-sublabel="customer MCP servers" data-node-context="Gated control plane">
+          <title>Connectors · customer MCP servers · Gated control plane</title>
           <rect x="456" y="616" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="456" y="616" width="120" height="60" rx="6" class="c-external" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(462 622) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="516" y="644" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">GitHub</text>
-        <text data-detail="context" x="516" y="660" class="t-muted" font-size="9" text-anchor="middle">GitHub App install</text>
+          <text data-node-label="" data-detail-anchor="" x="516" y="644" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Connectors</text>
+        <text data-detail="context" x="516" y="660" class="t-muted" font-size="9" text-anchor="middle">customer MCP servers</text>
         </g>
 
-        <g id="node-platform" data-node-id="platform" data-node-label="Platform" tabindex="0" role="button" aria-label="Focus Platform, the control-plane audit journ…, Audit and live watch" aria-pressed="false" data-node-kind="database" data-node-sublabel="the control-plane audit journ…" data-node-context="Audit and live watch">
-          <title>Platform · the control-plane audit journ… · Audit and live watch</title>
+        <g id="node-github" data-node-id="github" data-node-label="GitHub" tabindex="0" role="button" aria-label="Focus GitHub, GitHub App install, Gated control plane" aria-pressed="false" data-node-kind="external" data-node-sublabel="GitHub App install" data-node-context="Gated control plane">
+          <title>GitHub · GitHub App install · Gated control plane</title>
+          <rect x="660" y="616" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="660" y="616" width="120" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(666 622) scale(0.6875)">
+            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
+            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="720" y="644" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">GitHub</text>
+        <text data-detail="context" x="720" y="660" class="t-muted" font-size="9" text-anchor="middle">GitHub App install</text>
+        </g>
+
+        <g id="node-platform" data-node-id="platform" data-node-label="Platform" tabindex="0" role="button" aria-label="Focus Platform, the control-plane audit journ…, Audit, live watch and self-repair" aria-pressed="false" data-node-kind="database" data-node-sublabel="the control-plane audit journ…" data-node-context="Audit, live watch and self-repair">
+          <title>Platform · the control-plane audit journ… · Audit, live watch and self-repair</title>
           <rect x="48" y="740" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="48" y="740" width="120" height="60" rx="6" class="c-database" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(54 746) scale(0.6875)">
@@ -5059,8 +5075,8 @@
         <text data-detail="context" x="108" y="784" class="t-muted" font-size="6.2" text-anchor="middle">the control-plane audit journ…</text>
         </g>
 
-        <g id="node-sentinel" data-node-id="sentinel" data-node-label="Sentinel" tabindex="0" role="button" aria-label="Focus Sentinel, mechanical live watch over ru…, Audit and live watch" aria-pressed="false" data-node-kind="backend" data-node-sublabel="mechanical live watch over ru…" data-node-context="Audit and live watch">
-          <title>Sentinel · mechanical live watch over ru… · Audit and live watch</title>
+        <g id="node-sentinel" data-node-id="sentinel" data-node-label="Sentinel" tabindex="0" role="button" aria-label="Focus Sentinel, mechanical live watch over ru…, Audit, live watch and self-repair" aria-pressed="false" data-node-kind="backend" data-node-sublabel="mechanical live watch over ru…" data-node-context="Audit, live watch and self-repair">
+          <title>Sentinel · mechanical live watch over ru… · Audit, live watch and self-repair</title>
           <rect x="252" y="740" width="120" height="60" rx="6" class="c-mask"/>
           <rect x="252" y="740" width="120" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(258 746) scale(0.6875)">
@@ -5070,7 +5086,22 @@
         <text data-detail="context" x="312" y="784" class="t-muted" font-size="6.2" text-anchor="middle">mechanical live watch over ru…</text>
         </g>
 
+        <g id="node-supervisor" data-node-id="supervisor" data-node-label="Supervisor" tabindex="0" role="button" aria-label="Focus Supervisor, post-mortem analyst, Audit, live watch and self-repair" aria-pressed="false" data-node-kind="backend" data-node-sublabel="post-mortem analyst" data-node-context="Audit, live watch and self-repair">
+          <title>Supervisor · post-mortem analyst · Audit, live watch and self-repair</title>
+          <rect x="456" y="740" width="120" height="60" rx="6" class="c-mask"/>
+          <rect x="456" y="740" width="120" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(462 746) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="516" y="768" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Supervisor</text>
+        <text data-detail="context" x="516" y="784" class="t-muted" font-size="9" text-anchor="middle">post-mortem analyst</text>
+        </g>
+
         <!-- Connection labels -->
+
+
+
+
 
 
 
@@ -5113,9 +5144,9 @@
           <text data-boundary-label="" x="26" y="609" class="t-cloud" font-size="9" font-weight="600">Gated control plane</text>
         </g>
 
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="5" data-composition-frame-kind="region" data-composition-frame-label="Audit and live watch">
-          <rect data-graph-role="structural-frame-label-mask" x="22" y="720" width="118" height="16" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="26" y="733" class="t-cloud" font-size="9" font-weight="600">Audit and live watch</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="5" data-composition-frame-kind="region" data-composition-frame-label="Audit, live watch and self-repair">
+          <rect data-graph-role="structural-frame-label-mask" x="22" y="720" width="188.2" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="26" y="733" class="t-cloud" font-size="9" font-weight="600">Audit, live watch and self-repair</text>
         </g>
 
         <!-- Legend -->

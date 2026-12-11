@@ -11,7 +11,7 @@ files; this document stays the reasoning behind them, like
 
 ## Problem
 
-The deployment already runs a viz server, the MCP stdio control plane, web
+The deployment already runs a viz server, the MCP control plane on `/mcp`, web
 push, and an offline friction report — but nothing watches runs with
 judgment:
 

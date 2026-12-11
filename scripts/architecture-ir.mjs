@@ -62,7 +62,7 @@ const REPOSITORY_URL = 'https://github.com/atoma-run/atoma';
  */
 const LAYOUT = Object.freeze({
   cli: { band: 'surfaces', col: 0, type: 'frontend', label: 'CLI' },
-  mcp: { band: 'surfaces', col: 1, type: 'messagebus', label: 'MCP stdio' },
+  mcp: { band: 'surfaces', col: 1, type: 'messagebus', label: 'MCP server' },
   viz: { band: 'surfaces', col: 2, type: 'frontend', label: 'Web console' },
 
   run: { band: 'supervision', col: 0, type: 'backend', label: 'Run' },
@@ -79,8 +79,8 @@ const LAYOUT = Object.freeze({
 
   auth: { band: 'control', col: 0, type: 'security', label: 'Auth' },
   projects: { band: 'control', col: 1, type: 'database', label: 'Projects' },
-  github: { band: 'control', col: 2, type: 'external', label: 'GitHub' },
-  connectors: { band: 'control', col: 3, type: 'external', label: 'Connectors' },
+  connectors: { band: 'control', col: 2, type: 'external', label: 'Connectors' },
+  github: { band: 'control', col: 3, type: 'external', label: 'GitHub' },
 
   platform: { band: 'journal', col: 0, type: 'database', label: 'Platform' },
   sentinel: { band: 'journal', col: 1, type: 'backend', label: 'Sentinel' },
@@ -116,13 +116,18 @@ const EDGES = Object.freeze([
   { from: 'tools', to: 'launcher', variant: 'security' },
   { from: 'launcher', to: 'preview', variant: 'security' },
   { from: 'auth', to: 'projects', variant: 'security' },
-  { from: 'github', to: 'projects' },
+  // Projects has three neighbours in one band and two adjacent slots: GitHub
+  // sits past Connectors and reaches Projects under the band, not through it.
+  { from: 'github', to: 'projects', fromSide: 'bottom', toSide: 'bottom' },
   // The coordinator hands a run its servers; the run calls them through two host elements.
   { from: 'projects', to: 'connectors', variant: 'security' },
-  { from: 'connectors', to: 'tools', variant: 'security' },
+  // Straight up the column the isolation band leaves empty, then along the gap
+  // under the state band; left to the router it cut through Registry and GitHub.
+  { from: 'connectors', to: 'tools', variant: 'security', fromSide: 'top', toSide: 'bottom' },
   { from: 'projects', to: 'platform' },
   { from: 'sentinel', to: 'platform' },
-  { from: 'supervisor', to: 'platform' },
+  // Under the band: the direct line runs through Sentinel.
+  { from: 'supervisor', to: 'platform', fromSide: 'bottom', toSide: 'bottom' },
   { from: 'supervisor', to: 'sentinel' },
 ]);
 
