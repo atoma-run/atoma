@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { hasIntentionalChoices, INTENTIONAL_CHOICES_HEADING, repoRelativeIfInside, subsystemLineBudget, toPosix } from './agent-docs-predicates.mjs';
+import { hasIntentionalChoices, INTENTIONAL_CHOICES_HEADING, repoRelativeIfInside, SUBSYSTEM_BYTE_BUDGET, subsystemLineBudget, toPosix } from './agent-docs-predicates.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const agentsPath = resolve(repoRoot, 'AGENTS.md');
@@ -138,6 +138,10 @@ for (const doc of subsystemDocs) {
   const budget = subsystemLineBudget(repoRoot, doc);
   if (lines > budget) {
     fail(`${shown} is ${lines} lines; budget is ${budget}`);
+  }
+  const bytes = Buffer.byteLength(text);
+  if (bytes > SUBSYSTEM_BYTE_BUDGET) {
+    fail(`${shown} is ${bytes} bytes; budget is ${SUBSYSTEM_BYTE_BUDGET}. Joining lines does not make a file smaller.`);
   }
   // The root contract claims every subsystem carries this section, and the
   // analyst's citation rule depends on it: no section, no `proposedFix`, no

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  SUBSYSTEM_BYTE_BUDGET,
   SUBSYSTEM_LINE_BUDGET,
   SUBSYSTEM_LINE_BUDGET_OVERRIDES,
   hasIntentionalChoices,
@@ -72,6 +73,13 @@ describe('link containment', () => {
 describe('subsystem line budgets', () => {
   it('pins the policy values, so a budget change is a conscious test change', () => {
     expect(SUBSYSTEM_LINE_BUDGET).toBe(800);
+    expect(SUBSYSTEM_BYTE_BUDGET).toBe(84_000);
+  });
+
+  it('bounds every subsystem doc in bytes, which joining lines cannot satisfy', () => {
+    const docs = globSync('src/**/AGENTS.md', { cwd: repoRoot }).sort();
+    const over = docs.filter((doc) => Buffer.byteLength(readFileSync(join(repoRoot, doc), 'utf8')) > SUBSYSTEM_BYTE_BUDGET);
+    expect(over).toEqual([]);
   });
 
   it('requires the intentional-choices heading in EVERY subsystem doc', () => {

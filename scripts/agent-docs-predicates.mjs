@@ -94,6 +94,17 @@ export const SUBSYSTEM_LINE_BUDGET_OVERRIDES = new Map([
   ['src/viz/AGENTS.md', 900],
 ]);
 
+// A line count does not measure what a subsystem file costs the agent that
+// loads it, and it is satisfied by joining two lines into one: on 2026-12-11 a
+// rule was added to src/projects, AT its 800 lines, exactly that way, and the
+// check passed with every byte still there. Lines also hid which files are
+// heavy — src/atoms held 80,689 bytes in 799 lines while src/projects held
+// 58,752 in as many. So the size is bounded too, in the unit that is paid for.
+// The value is the largest file on that day (src/viz, 81,146 bytes) with room
+// for a few rules: it stops the drift without refusing any file as it stands,
+// and one number for every subsystem keeps a raise a single conscious change.
+export const SUBSYSTEM_BYTE_BUDGET = 84_000;
+
 /**
  * The heading every subsystem doc must carry.
  *
