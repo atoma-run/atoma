@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { computeConfiguration } from '../src/projects/computeConfiguration.js';
+import { computeConfiguration } from '../src/compute/computeConfiguration.js';
 
 it('keeps hosted deployments unchanged until compute is explicitly enabled', () => {
   expect(computeConfiguration({})).toBeNull();

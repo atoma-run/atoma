@@ -7,7 +7,7 @@ import { BoundedFixedWindowRateLimiter, loginClientAddress, isSecureRequest, typ
 import { authCookieName, parseCookieHeader, serializeCookie, sessionTokenFromCookieHeader } from '../auth/sessions.js';
 import type { PlatformEventSink } from '../contracts/platformEvents.js';
 import { computeSetupCopy, computePairCopy as t, computePairIcon } from './computeCopy.js';
-import type { ComputeDeviceStore } from '../projects/computeDevices.js';
+import type { ComputeDeviceStore } from '../compute/computeDevices.js';
 
 import { COMPUTE_CLIENT_ARCHIVE, COMPUTE_CLIENT_ROOT, COMPUTE_CLIENT_SHA256, COMPUTE_CLIENT_DOWNLOAD, computePairCommand } from './computeDistribution.js';
 import { isLocale, localeDirection } from '../contracts/locales.js';

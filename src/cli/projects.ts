@@ -57,8 +57,8 @@ import { parseCliArgs } from './args.js';
 import { parseChecklistLines, type ApprovedChecklistInput } from '../contracts/acceptanceChecklist.js';
 import { applyCheckoutDotenvForSourceEntry } from './loadDotenv.js';
 import { executorSocket } from '../projects/executorTransport.js';
-import { computeConfiguration } from '../projects/computeConfiguration.js';
-import { ComputeDeviceStore } from '../projects/computeDevices.js';
+import { computeConfiguration } from '../compute/computeConfiguration.js';
+import { ComputeDeviceStore } from '../compute/computeDevices.js';
 
 const USAGE = `atoma projects — organisation-scoped runs
 

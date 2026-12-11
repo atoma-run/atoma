@@ -1,9 +1,9 @@
 import { PreviewRuntimeError } from './runtime.js';
 import type { RemotePreviewRuntime } from './computeController.js';
-import type { ComputeDeviceStore } from '../projects/computeDevices.js';
+import type { ComputeDeviceStore } from '../compute/computeDevices.js';
 import type { ProjectStore } from '../projects/store.js';
 import { callExecutor, openExecutorStream } from '../projects/executorTransport.js';
-import { computeExecutor } from '../projects/computeExecutor.js';
+import { computeExecutor } from '../compute/computeExecutor.js';
 
 /** The UI gateway owns grants; the device connection belongs to its independent executor. */
 export class ExecutorComputePreview implements RemotePreviewRuntime {

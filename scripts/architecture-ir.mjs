@@ -76,11 +76,14 @@ const LAYOUT = Object.freeze({
 
   launcher: { band: 'isolation', col: 0, type: 'cloud', label: 'Launcher' },
   preview: { band: 'isolation', col: 1, type: 'cloud', label: 'Preview' },
+  // Column 2, beside Projects' column: column 3 is the one Connectors' edge
+  // climbs to reach Tools.
+  compute: { band: 'isolation', col: 2, type: 'cloud', label: 'Compute' },
 
   auth: { band: 'control', col: 0, type: 'security', label: 'Auth' },
   projects: { band: 'control', col: 1, type: 'database', label: 'Projects' },
-  connectors: { band: 'control', col: 2, type: 'external', label: 'Connectors' },
-  github: { band: 'control', col: 3, type: 'external', label: 'GitHub' },
+  github: { band: 'control', col: 2, type: 'external', label: 'GitHub' },
+  connectors: { band: 'control', col: 3, type: 'external', label: 'Connectors' },
 
   platform: { band: 'journal', col: 0, type: 'database', label: 'Platform' },
   sentinel: { band: 'journal', col: 1, type: 'backend', label: 'Sentinel' },
@@ -116,14 +119,17 @@ const EDGES = Object.freeze([
   { from: 'tools', to: 'launcher', variant: 'security' },
   { from: 'launcher', to: 'preview', variant: 'security' },
   { from: 'auth', to: 'projects', variant: 'security' },
-  // Projects has three neighbours in one band and two adjacent slots: GitHub
-  // sits past Connectors and reaches Projects under the band, not through it.
-  { from: 'github', to: 'projects', fromSide: 'bottom', toSide: 'bottom' },
-  // The coordinator hands a run its servers; the run calls them through two host elements.
-  { from: 'projects', to: 'connectors', variant: 'security' },
+  { from: 'github', to: 'projects' },
+  // The coordinator hands a run its servers; the run calls them through two
+  // host elements. Projects has three neighbours in one band and two adjacent
+  // slots: Connectors sits past GitHub and is reached under the band.
+  { from: 'projects', to: 'connectors', variant: 'security', fromSide: 'bottom', toSide: 'bottom' },
   // Straight up the column the isolation band leaves empty, then along the gap
   // under the state band; left to the router it cut through Registry and GitHub.
   { from: 'connectors', to: 'tools', variant: 'security', fromSide: 'top', toSide: 'bottom' },
+  // The coordinator dispatches a run to a customer's computer. Up from Projects,
+  // along the gap above the control band, into Compute from below.
+  { from: 'projects', to: 'compute', variant: 'emphasis', fromSide: 'top', toSide: 'bottom' },
   { from: 'projects', to: 'platform' },
   { from: 'sentinel', to: 'platform' },
   // Under the band: the direct line runs through Sentinel.

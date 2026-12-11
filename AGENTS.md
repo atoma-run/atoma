@@ -35,6 +35,7 @@ Use it when a rule's rationale matters, not as default session context.
 | `src/viz/` | [src/viz/AGENTS.md](src/viz/AGENTS.md) | trace projection, GPU client, gated surfaces, push |
 | `src/auth/` | [src/auth/AGENTS.md](src/auth/AGENTS.md) | OAuth gate, organisations, invitations, the platform-admin flag |
 | `src/projects/` | [src/projects/AGENTS.md](src/projects/AGENTS.md) | org-scoped projects, their run corpus, artifact manifests, publication |
+| `src/compute/` | [src/compute/AGENTS.md](src/compute/AGENTS.md) | customer computers that execute runs: devices, version admission, dispatch, gateway, results |
 | `src/launcher/` | [src/launcher/AGENTS.md](src/launcher/AGENTS.md) | the one holder of container-engine access: profiles, networks, orphan reconciliation |
 | `src/preview/` | [src/preview/AGENTS.md](src/preview/AGENTS.md) | result preview: deliverable classification, byte policy, instance state |
 | `src/github/` | [src/github/AGENTS.md](src/github/AGENTS.md) | GitHub App install, webhooks, repository creation |
@@ -187,19 +188,18 @@ npm run i18n -- sync                # same, but the caller translates (no API ke
 ```
 
 The viz locale catalogs are JSON (`src/viz/client/locales/`); `en.json` is the
-source of truth and a blank or missing target value means "awaiting translation".
-Agents and humans editing product copy write **only `en.json`**. Do not add,
-translate, or rewrite `fr.json` or any other target catalog — husky
+source of truth and a blank or missing target value means "awaiting
+translation". Agents and humans editing product copy write **only `en.json`**.
+Do not add, translate, or rewrite `fr.json` or any other target catalog — husky
 (`.husky/pre-commit` → `i18n.mjs invalidate-staged`) blanks target values whose
 EN source changed, and the CI `i18n` job on main (`fix-drift` then `translate`)
 fills blanks and commits `[skip ci]`. A missing target key is the same as a
 blank: CI translates it. `i18n sync` is an operator tool for a machine without
-the API key, not a license for an agent to author translations.
-Translation isolates locales — a failing language never discards its siblings'
-successes; the job stays red and the next push retries the remaining blanks.
-Local translation reuses `codex login` (ChatGPT Plus/Pro); CI requires the
-separately billed `OPENAI_API_KEY`. The full contract is in
-[src/viz](src/viz/AGENTS.md).
+the API key, not a license for an agent to author translations. Translation
+isolates locales — a failing language never discards its siblings' successes;
+the job stays red and the next push retries the remaining blanks. Local
+translation reuses `codex login` (ChatGPT Plus/Pro); CI requires the separately
+billed `OPENAI_API_KEY`. The full contract is in [src/viz](src/viz/AGENTS.md).
 
 ### Release contract
 

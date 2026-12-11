@@ -1,7 +1,7 @@
 import { callExecutor, serveExecutor } from '../src/projects/executorTransport.js';
 import type { RemotePreviewRuntime } from '../src/preview/computeController.js';
 import { ExecutorComputePreview } from '../src/preview/executorCompute.js';
-import { ComputeDeviceStore } from '../src/projects/computeDevices.js';
+import { ComputeDeviceStore } from '../src/compute/computeDevices.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AUTH_TABLES_DDL } from '../src/auth/store.js';
 import { ProjectStore } from '../src/projects/store.js';
-import { ComputeDeviceStore } from '../src/projects/computeDevices.js';
+import { ComputeDeviceStore } from '../src/compute/computeDevices.js';
 import { COMPUTE_LEASE_MS, type ComputeActor } from '../src/contracts/computeDevice.js';
 import { deepenBackend, DeepeningSnapshotUnavailableError } from '../src/run/deepenBackend.js';
 
@@ -51,8 +51,8 @@ import { createServer, type Server } from 'node:https';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import WebSocket from 'ws';
-import { attachComputeGateway } from '../src/projects/computeGateway.js';
-import { ComputeConnection, ComputeIndeterminateError } from '../src/projects/computeConnection.js';
+import { attachComputeGateway } from '../src/compute/computeGateway.js';
+import { ComputeConnection, ComputeIndeterminateError } from '../src/compute/computeConnection.js';
 import { COMPUTE_FRAME_BYTES, computeServerFrameSchema } from '../src/contracts/computeProtocol.js';
 import { archiveToolEvidence } from '../src/core/evidenceArchive.js';
 import { WORKER_FRAME_BYTES } from '../src/contracts/workerProtocol.js';
@@ -773,7 +773,7 @@ it.skipIf(!process.env['ATOMA_TEST_WORKSPACE_IMAGE'] || !process.env['ATOMA_TEST
     }
   }, 90_000);
 
-import { ComputeDispatcher, ComputeDispatchStore, ComputeDispatchPendingError } from '../src/projects/computeDispatch.js';
+import { ComputeDispatcher, ComputeDispatchStore, ComputeDispatchPendingError } from '../src/compute/computeDispatch.js';
 import { connectComputeBridge } from '../src/run/computeBridge.js';
 import { COMPUTE_BRIDGE_ENV } from '../src/contracts/computeBridge.js';
 import { formatRunStatsEpilogue } from '../src/contracts/runStats.js';
@@ -862,7 +862,7 @@ it.each(['complete', 'lost-command', 'lost-transfer'] as const)('dispatches the 
 import { chmodSync, mkdirSync, symlinkSync, existsSync } from 'node:fs';
 import { startWorkspaceProcess } from '../src/run/workspaceProcess.js';
 import { workspaceReplySchema } from '../src/contracts/workspaceProtocol.js';
-import { ComputeFinalizationRefusedError } from '../src/projects/computeDispatch.js';
+import { ComputeFinalizationRefusedError } from '../src/compute/computeDispatch.js';
 
 // Run 40c20c5d: the device's export met Chromium profile links its own tests
 // left at the workspace root, closed the channel with no reason, and the run
@@ -1458,7 +1458,7 @@ function bodyKind(text: string): string | undefined {
 it('reattaches to the original executor after compatible deployment moves the public gateway', async () => {
   const { build } = await import('esbuild');
   const { spawn } = await import('node:child_process');
-  const { recordComputeExecutor } = await import('../src/projects/computeExecutor.js');
+  const { recordComputeExecutor } = await import('../src/compute/computeExecutor.js');
   const dbPath = join(root, 'cutover.db');
   await db.backup(dbPath); db.close(); db = new Database(dbPath);
   projects = new ProjectStore(db); devices = new ComputeDeviceStore(db, policy, () => now);
@@ -1475,9 +1475,9 @@ it('reattaches to the original executor after compatible deployment moves the pu
   await build({ stdin: { resolveDir: process.cwd(), contents: `
     import Database from 'better-sqlite3';
     import { createServer } from 'node:http';
-    import { attachComputeGateway } from './src/projects/computeGateway.ts';
-    import { ComputeDeviceStore } from './src/projects/computeDevices.ts';
-    import { computeResumeSocket } from './src/projects/computeExecutor.ts';
+    import { attachComputeGateway } from './src/compute/computeGateway.ts';
+    import { ComputeDeviceStore } from './src/compute/computeDevices.ts';
+    import { computeResumeSocket } from './src/compute/computeExecutor.ts';
     const db = new Database(${JSON.stringify(dbPath)});
     const devices = new ComputeDeviceStore(db, {appVersions:new Set(['test-1']),imageDigests:new Set([${JSON.stringify(imageDigest)}])},()=>${now});
     const server=createServer();

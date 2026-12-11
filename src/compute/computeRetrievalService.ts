@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { computeRetrievalCommandSchema, type ComputeRetrievalCommand, type ComputeRetrievalReply } from '../contracts/computeRetrieval.js';
 import { WorkspaceImport } from '../run/workspaceImport.js';
-import { prepareProjectRetrievalCorpus, retrievalConfigForManifest, retrievalGeneration, canonicalRetrievalManifest } from './retrievalCorpus.js';
-import { createHaystackRetrievalBinding } from './retrievalHaystack.js';
+import { prepareProjectRetrievalCorpus, retrievalConfigForManifest, retrievalGeneration, canonicalRetrievalManifest } from '../projects/retrievalCorpus.js';
+import { createHaystackRetrievalBinding } from '../projects/retrievalHaystack.js';
 import type { ProjectRetrievalBinding } from '../tools/projectRetrieval.js';
 
 /** Private launcher service. Its source and cache volumes never enter L1.

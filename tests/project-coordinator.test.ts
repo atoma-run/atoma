@@ -2553,7 +2553,7 @@ it('keeps an unavailable customer target queued without taking a hosted lease or
 });
 
 it('dispatches an admitted customer run and preserves pending delivery across coordinator restart', async () => {
-  const { ComputeDispatchPendingError } = await import('../src/projects/computeDispatch.js');
+  const { ComputeDispatchPendingError } = await import('../src/compute/computeDispatch.js');
   const f = fixture(), db = new Database(f.dbPath);
   db.prepare('UPDATE projects SET execution_target_json=? WHERE project_id=?')
     .run(JSON.stringify({ kind: 'customer-device', deviceId: randomUUID() }), f.project.projectId);
@@ -2588,7 +2588,7 @@ it('dispatches an admitted customer run and preserves pending delivery across co
 
 it.each(['dispatch', 'retry'] as const)(
   'ends a Compute run whose export the device refused as failed with its spend, never pending (run 40c20c5d): %s', async path => {
-    const { ComputeDispatchPendingError, ComputeFinalizationRefusedError } = await import('../src/projects/computeDispatch.js');
+    const { ComputeDispatchPendingError, ComputeFinalizationRefusedError } = await import('../src/compute/computeDispatch.js');
     const { WorkspaceExportRefusedError } = await import('../src/contracts/workspaceProtocol.js');
     const f = fixture(), db = new Database(f.dbPath);
     db.prepare('UPDATE projects SET execution_target_json=? WHERE project_id=?')
@@ -2658,8 +2658,8 @@ it('rechecks platform authority after asynchronous lease acquisition', async () 
 
 it.each(['interrupted', 'cancelled', 'finalizing'] as const)(
   'settles stopped Compute receipts after owner restart without dispatch or replay: %s', async phase => {
-    const { ComputeDeviceStore } = await import('../src/projects/computeDevices.js');
-    const { ComputeDispatcher, ComputeDispatchStore } = await import('../src/projects/computeDispatch.js');
+    const { ComputeDeviceStore } = await import('../src/compute/computeDevices.js');
+    const { ComputeDispatcher, ComputeDispatchStore } = await import('../src/compute/computeDispatch.js');
     const { createHash, randomBytes } = await import('node:crypto');
     const f = fixture(), db = new Database(f.dbPath);
     const digest = `sha256:${'a'.repeat(64)}`, owner = { orgId: f.viewer.orgId, principalId: f.viewer.principalId };
@@ -2737,8 +2737,8 @@ describe('automatic Compute finalization', () => {
   async function computeFinalizationFixture(options: { phase?: 'finalizing' | 'transferred'; stopReported?: boolean;
     connected?: boolean; selected?: () => boolean; recover?: (run: import('../src/contracts/projects.js').ProjectRun) => Promise<string>;
     acquireLease?: () => Promise<RunLease>; allowed?: () => boolean; realRecover?: boolean } = {}) {
-    const { ComputeDeviceStore } = await import('../src/projects/computeDevices.js');
-    const { ComputeDispatcher, ComputeDispatchStore } = await import('../src/projects/computeDispatch.js');
+    const { ComputeDeviceStore } = await import('../src/compute/computeDevices.js');
+    const { ComputeDispatcher, ComputeDispatchStore } = await import('../src/compute/computeDispatch.js');
     const { createHash, randomBytes } = await import('node:crypto');
     const f = fixture(), db = new Database(f.dbPath), deviceNow = Date.now();
     const digest = `sha256:${'a'.repeat(64)}`, owner = { orgId: f.viewer.orgId, principalId: f.viewer.principalId };
@@ -2779,7 +2779,7 @@ describe('automatic Compute finalization', () => {
     // A connected computer whose export never completes: what the real recover meets after assign.
     const peer = { bind: async () => { throw new Error('Lost transport'); }, close: () => {} };
     const dispatcher = new ComputeDispatcher({ devices, journal, resources,
-      connectionFor: session => connections.has(session.sessionId) ? peer as unknown as import('../src/projects/computeConnection.js').ComputeConnection : undefined });
+      connectionFor: session => connections.has(session.sessionId) ? peer as unknown as import('../src/compute/computeConnection.js').ComputeConnection : undefined });
     const log = formatRunStatsEpilogue({ ...DELIVERED_STATS, costUsd: 0.42, llmCalls: 7 });
     writeFileSync(`${paths.logPath}.compute-result`, log);
     const recover = options.realRecover ? vi.spyOn(dispatcher, 'recover')
@@ -2881,7 +2881,7 @@ describe('automatic Compute finalization', () => {
   });
 
   it('backs off a pending outcome on the same connection and re-arms on a new one, never in a tight loop', async () => {
-    const { ComputeDispatchPendingError } = await import('../src/projects/computeDispatch.js');
+    const { ComputeDispatchPendingError } = await import('../src/compute/computeDispatch.js');
     const s = await computeFinalizationFixture({ recover: async () => { throw new ComputeDispatchPendingError(); } });
     try {
       await s.poll();
@@ -2918,7 +2918,7 @@ describe('automatic Compute finalization', () => {
   });
 
   it('keeps backing off an attempt that reached the computer, though its close makes the computer reconnect', async () => {
-    const { ComputeDispatchPendingError } = await import('../src/projects/computeDispatch.js');
+    const { ComputeDispatchPendingError } = await import('../src/compute/computeDispatch.js');
     // The real shape of a failure after assign: the slot is taken, the socket
     // closed ('dispatch-finished'), and the app comes back a second later.
     const s: Scenario = await computeFinalizationFixture({ recover: async run => {
@@ -3018,7 +3018,7 @@ describe('automatic Compute finalization', () => {
   // it was paused, growing the backoff to ten minutes that resuming then had
   // to wait out, and every reader called the transfer stalled meanwhile.
   it('attempts nothing while its computer is paused, reads it as waiting, and tries again as soon as it resumes on the same connection', async () => {
-    const { ComputeDispatchPendingError } = await import('../src/projects/computeDispatch.js');
+    const { ComputeDispatchPendingError } = await import('../src/compute/computeDispatch.js');
     const { COMPUTE_RESULTS_WAITING_MESSAGE, COMPUTE_RESULTS_STALLED_MESSAGE, computeResultsWaitingMessage } = await import('../src/contracts/computeDevice.js');
     let failing = true;
     const s: Scenario = await computeFinalizationFixture({ recover: async () => {
@@ -3106,7 +3106,7 @@ describe('automatic Compute finalization', () => {
   });
 
   it('ends the run as failed with its spend when the computer refuses the files, exactly as the button does', async () => {
-    const { ComputeFinalizationRefusedError } = await import('../src/projects/computeDispatch.js');
+    const { ComputeFinalizationRefusedError } = await import('../src/compute/computeDispatch.js');
     const { WorkspaceExportRefusedError } = await import('../src/contracts/workspaceProtocol.js');
     const log = formatRunStatsEpilogue({ ...DELIVERED_STATS, outcome: 'partial', costUsd: 0.42, llmCalls: 7 });
     const s = await computeFinalizationFixture({ recover: async () => { throw new ComputeFinalizationRefusedError(log,

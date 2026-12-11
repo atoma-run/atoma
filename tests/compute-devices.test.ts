@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AUTH_TABLES_DDL } from '../src/auth/store.js';
 import { ProjectStore } from '../src/projects/store.js';
-import { ComputeDeviceStore } from '../src/projects/computeDevices.js';
+import { ComputeDeviceStore } from '../src/compute/computeDevices.js';
 import { COMPUTE_LEASE_MS, COMPUTE_PAIRING_MS, type ComputeActor } from '../src/contracts/computeDevice.js';
 
 let db: Database.Database, projects: ProjectStore, devices: ComputeDeviceStore, now: number;

@@ -12,9 +12,9 @@ import { runProgressSchema, runReviewSchema } from '../src/contracts/clientExper
 import { closeStoreHandles } from '../src/core/stores.js';
 import { acquireRunLease } from '../src/mcp/runLock.js';
 import { PlatformEventLog } from '../src/platform/events.js';
-import { ComputeDispatcher, ComputeDispatchPendingError, ComputeDispatchStore } from '../src/projects/computeDispatch.js';
-import { ComputeDeviceStore } from '../src/projects/computeDevices.js';
-import type { ComputeConnection } from '../src/projects/computeConnection.js';
+import { ComputeDispatcher, ComputeDispatchPendingError, ComputeDispatchStore } from '../src/compute/computeDispatch.js';
+import { ComputeDeviceStore } from '../src/compute/computeDevices.js';
+import type { ComputeConnection } from '../src/compute/computeConnection.js';
 import { callExecutor, serveExecutor } from '../src/projects/executorTransport.js';
 import {
   ComputeFinalizationWaiting,

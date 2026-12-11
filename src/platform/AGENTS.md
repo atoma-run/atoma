@@ -70,7 +70,7 @@ Neighbours:
 - `run.results_waiting` (info, requester only, copy from the JSON catalogs): a
   Compute run's files waited ten minutes on the requester's computer. At most
   once per run, by a claim row the projects domain writes BEFORE the journal
-  row ([src/projects](../projects/AGENTS.md#customer-compute-control)).
+  row ([src/compute](../compute/AGENTS.md#control-dispatch-and-results)).
 
 ## Process boundaries
 

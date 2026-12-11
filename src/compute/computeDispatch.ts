@@ -6,7 +6,7 @@ import { openStoreHandle } from '../core/stores.js';
 import type { ProjectRun } from '../contracts/projects.js';
 import type { ComputeResources, ComputeSession, ComputeRunProgress } from '../contracts/computeDevice.js';
 import type { ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
-import type { ProjectRunDriver } from './coordinator.js';
+import type { ProjectRunDriver } from '../projects/coordinator.js';
 import { computeDeviceQueuedWait, computeDeviceReady, type ComputeDeviceStore } from './computeDevices.js';
 import type { ComputeConnection } from './computeConnection.js';
 import { serveComputeBridge } from '../run/computeBridge.js';
@@ -15,7 +15,7 @@ import { remoteWorkspaceRuntime } from '../run/workspaceRpc.js';
 import { receiveArtifactExport } from '../run/artifactTransfer.js';
 import { declaredArtifactManifestSchema } from '../contracts/artifactManifest.js';
 import { parseRunLog } from '../cli/burnin.js';
-import { recordOmittedArtifacts, revalidateArtifactManifest } from './artifacts.js';
+import { recordOmittedArtifacts, revalidateArtifactManifest } from '../projects/artifacts.js';
 import { WorkspaceExportRefusedError } from '../contracts/workspaceProtocol.js';
 import type { ComputeExecution } from '../contracts/computeProtocol.js';
 

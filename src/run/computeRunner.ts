@@ -1,4 +1,4 @@
-import { openProjectRunComputeRetrieval } from '../projects/computeRetrieval.js';
+import { openProjectRunComputeRetrieval } from '../compute/computeRetrieval.js';
 import type { openProjectRunHaystack } from '../projects/retrievalHaystackLaunch.js';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

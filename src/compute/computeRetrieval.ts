@@ -1,7 +1,7 @@
 import { realpathSync, lstatSync } from 'node:fs';
 import Database from 'better-sqlite3';
-import { openProjectRunRetrievalAuthority, ProjectRetrievalLaunchStore } from './retrievalLaunch.js';
-import { assertRetrievalTime, retrievalDocumentId } from './retrievalCorpus.js';
+import { openProjectRunRetrievalAuthority, ProjectRetrievalLaunchStore } from '../projects/retrievalLaunch.js';
+import { assertRetrievalTime, retrievalDocumentId } from '../projects/retrievalCorpus.js';
 import { computeRetrievalReplySchema, type ComputeRetrievalCommand } from '../contracts/computeRetrieval.js';
 import { projectRetrievalResponseSchema, matchesProjectRetrievalFilters } from '../contracts/projectRetrieval.js';
 import { captureCheckpointExport } from '../run/checkpointExport.js';

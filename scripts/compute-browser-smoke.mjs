@@ -10,7 +10,7 @@ import Database from 'better-sqlite3';
 import puppeteer from 'puppeteer';
 import { AuthStore } from '../dist/auth/store.js';
 import { ProjectStore } from '../dist/projects/store.js';
-import { ComputeDeviceStore } from '../dist/projects/computeDevices.js';
+import { ComputeDeviceStore } from '../dist/compute/computeDevices.js';
 import { COMPUTE_DESKTOP_AVAILABLE } from '../dist/viz/computeSetup.js';
 import { ComputeHttp } from '../dist/viz/computeHttp.js';
 import { issueSession, sessionTokenFromCookieHeader, authCookieName, SESSION_COOKIE } from '../dist/auth/sessions.js';

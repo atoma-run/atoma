@@ -1,6 +1,6 @@
 import { RUN_TIMEOUT_MS } from '../contracts/runTimeouts.js';
 import { observeTiming, timingSidecar } from '../core/runtimeTiming.js';
-import { COMPUTE_NOT_ACCEPTING, ComputeDispatchPendingError, ComputeDispatchStore, ComputeFinalizationRefusedError, type ComputeDispatcher } from './computeDispatch.js';
+import { COMPUTE_NOT_ACCEPTING, ComputeDispatchPendingError, ComputeDispatchStore, ComputeFinalizationRefusedError, type ComputeDispatcher } from '../compute/computeDispatch.js';
 import type { ComputeResultsWaiting, ComputeRunProgress } from '../contracts/computeDevice.js';
 import type { ComputeQueuedWait } from '../contracts/computeQueuedWait.js';
 import { eventLabel, type PlatformEventInput } from '../contracts/platformEvents.js';

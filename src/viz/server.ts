@@ -1,7 +1,7 @@
 import { validateComputeNext } from '../supervisor/computeValidation.js';
 import { listAssays, showAssay } from '../supervisor/assayReaders.js';
 import { chmodSync, unlinkSync, lstatSync } from 'node:fs';
-import { recordComputeExecutor, computeResumeSocket } from '../projects/computeExecutor.js';
+import { recordComputeExecutor, computeResumeSocket } from '../compute/computeExecutor.js';
 import { ExecutorComputePreview } from '../preview/executorCompute.js';
 import { executorSocket, executorSelected } from '../projects/executorTransport.js';
 import { callExecutor } from '../projects/executorTransport.js';
@@ -10,7 +10,7 @@ import { quiesceStoreMutexes, storeMutexesIdle } from '../platform/storeMutex.js
 import { startExecutorHost } from '../projects/executorHost.js';
 import { ComputePreviewController, type RemotePreviewRuntime } from '../preview/computeController.js';
 import { COMPUTE_RUN_RESOURCES } from '../contracts/computeProject.js';
-import { ComputeDispatcher, ComputeDispatchStore } from '../projects/computeDispatch.js';
+import { ComputeDispatcher, ComputeDispatchStore } from '../compute/computeDispatch.js';
 import { HostingClient } from '../launcher/hostingClient.js';
 import { HOSTING_HEALTH, HostingService, probeHostedApplication } from '../projects/hostingService.js';
 import { HostingStore } from '../projects/hostingStore.js';
@@ -268,9 +268,9 @@ import {
 } from '../supervisor/resident.js';
 import { analystProvider } from '../supervisor/session.js';
 import { ComputeHttp } from './computeHttp.js';
-import { ComputeDeviceStore } from '../projects/computeDevices.js';
-import { computeConfiguration } from '../projects/computeConfiguration.js';
-import { attachComputeGateway } from '../projects/computeGateway.js';
+import { ComputeDeviceStore } from '../compute/computeDevices.js';
+import { computeConfiguration } from '../compute/computeConfiguration.js';
+import { attachComputeGateway } from '../compute/computeGateway.js';
 import { McpOAuth } from '../auth/mcpOAuth.js';
 import { McpHttpHost, mcpMaxRequestMsFromEnv } from '../mcp/http.js';
 import type { McpCaller } from '../mcp/identity.js';

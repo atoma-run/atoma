@@ -15,8 +15,8 @@ import { retrievalContext } from './helpers/projectRetrievalCorpus.js';
 import { createProjectRetrievalTool } from '../src/tools/projectRetrieval.js';
 import type { ProjectRetrievalResponse } from '../src/contracts/projectRetrieval.js';
 import type { ProjectRun } from '../src/contracts/projects.js';
-import { computeRetrievalService } from '../src/projects/computeRetrievalService.js';
-import { openProjectRunComputeRetrieval } from '../src/projects/computeRetrieval.js';
+import { computeRetrievalService } from '../src/compute/computeRetrievalService.js';
+import { openProjectRunComputeRetrieval } from '../src/compute/computeRetrieval.js';
 
 const roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); closeStoreHandles(); roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })); });

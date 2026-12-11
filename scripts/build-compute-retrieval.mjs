@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'dist/compute-retrieval');
 mkdirSync(out, { recursive: true });
-await build({ entryPoints: [resolve(root, 'dist/projects/computeRetrievalEntry.js')],
+await build({ entryPoints: [resolve(root, 'dist/compute/computeRetrievalEntry.js')],
   outfile: resolve(out, 'service.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node24',
   external: ['better-sqlite3', 'typescript'],
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });

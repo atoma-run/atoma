@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "atoma",
-    "subtitle": "19 subsystems, each under its own AGENTS.md contract",
+    "subtitle": "20 subsystems, each under its own AGENTS.md contract",
     "output": "docs/architecture.html"
   },
   "layout": {
@@ -116,6 +116,14 @@
       "col": 1
     },
     {
+      "id": "compute",
+      "type": "cloud",
+      "label": "Compute",
+      "sublabel": "customer computers that execu…",
+      "row": 3,
+      "col": 2
+    },
+    {
       "id": "auth",
       "type": "security",
       "label": "Auth",
@@ -132,18 +140,18 @@
       "col": 1
     },
     {
-      "id": "connectors",
-      "type": "external",
-      "label": "Connectors",
-      "sublabel": "customer MCP servers",
-      "row": 4,
-      "col": 2
-    },
-    {
       "id": "github",
       "type": "external",
       "label": "GitHub",
       "sublabel": "GitHub App install",
+      "row": 4,
+      "col": 2
+    },
+    {
+      "id": "connectors",
+      "type": "external",
+      "label": "Connectors",
+      "sublabel": "customer MCP servers",
       "row": 4,
       "col": 3
     },
@@ -206,7 +214,8 @@
       "label": "Container isolation",
       "wraps": [
         "launcher",
-        "preview"
+        "preview",
+        "compute"
       ]
     },
     {
@@ -215,8 +224,8 @@
       "wraps": [
         "auth",
         "projects",
-        "connectors",
-        "github"
+        "github",
+        "connectors"
       ]
     },
     {
@@ -290,19 +299,26 @@
     },
     {
       "from": "github",
-      "to": "projects",
-      "fromSide": "bottom",
-      "toSide": "bottom"
+      "to": "projects"
     },
     {
       "from": "projects",
       "to": "connectors",
-      "variant": "security"
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "bottom"
     },
     {
       "from": "connectors",
       "to": "tools",
       "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "from": "projects",
+      "to": "compute",
+      "variant": "emphasis",
       "fromSide": "top",
       "toSide": "bottom"
     },

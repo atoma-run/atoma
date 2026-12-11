@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { AuthStore, type Viewer } from '../src/auth/store.js';
 import { ProjectStore } from '../src/projects/store.js';
-import { ComputeDeviceStore } from '../src/projects/computeDevices.js';
+import { ComputeDeviceStore } from '../src/compute/computeDevices.js';
 import { ComputeHttp } from '../src/viz/computeHttp.js';
 import { issueSession, parseCookieHeader, SESSION_COOKIE, authCookieName } from '../src/auth/sessions.js';
 import type { PlatformEventInput } from '../src/contracts/platformEvents.js';
