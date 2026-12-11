@@ -91,6 +91,10 @@ export default defineConfig({
       // real store. tests/setup-store-isolation.ts replaces both with a fresh
       // file per test; this pin only covers code outside a test's hooks.
       ATOMA_DB_PATH: './node_modules/.atoma-test-store.db',
+      // The skills catalog pairs with the store, so it is pinned with it:
+      // unpinned, `skillsDirPath()` falls back to `./skills` and a test's
+      // startup reconciliation rewrites the developer's real catalog.
+      ATOMA_SKILLS_DIR: './node_modules/.atoma-test-skills',
       // Same isolation story for the prefilter decision cache — and OFF, not
       // just relocated: mock-driven tests enqueue prefilter responses and
       // assert exact LLM call counts, so a shared cache would make test

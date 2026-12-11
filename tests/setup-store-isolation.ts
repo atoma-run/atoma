@@ -35,6 +35,15 @@ import { closeStoreHandles } from '../src/core/stores.js';
  * per call through `openStoreHandle`'s path-keyed cache for exactly this
  * reason. A handle opened in `beforeAll` or at module scope would be closed
  * after the first test — none does today, and one that did would be wrong.
+ *
+ * THE SKILLS ROOT IS PINNED WITH THE STORE, since 2026-12-11. "The way it
+ * always got its own skills root" was true only of tests that passed one. A
+ * project coordinator built without `skillsDir` resolved `./skills`, and its
+ * startup reconciliation imported the developer's real legacy counter
+ * sidecars into this per-test store, renamed them `_meta.imported.json`, and
+ * the store was deleted with the test: the counters were gone and the files
+ * said they had been imported. Eighteen test files did it. One store pairs
+ * with one catalog, so the pair is isolated together.
  */
 let current: string | undefined;
 
@@ -43,6 +52,7 @@ beforeEach(() => {
   current = mkdtempSync(join(tmpdir(), 'atoma-test-store-'));
   process.env['ATOMA_LEDGER_DB'] = join(current, 'store.db');
   process.env['ATOMA_DB_PATH'] = join(current, 'store.db');
+  process.env['ATOMA_SKILLS_DIR'] = join(current, 'skills');
 });
 
 afterEach(() => {

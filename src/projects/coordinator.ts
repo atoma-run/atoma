@@ -1735,7 +1735,13 @@ export class ProjectRunCoordinator {
     this.checkpoints = new RunCheckpointStore(this.dbPath);
     this.hostEnv = { ...(options.hostEnv ?? process.env) };
     this.root = path.resolve(options.projectsRoot ?? DEFAULT_PROJECTS_ROOT);
-    this.skillsRoot = path.resolve(skillsDirPath(options.skillsDir, this.hostEnv));
+    // The catalog is the HOST PROCESS's, like the store named by `dbPath`:
+    // `hostEnv` describes what a run's child may inherit, and an environment
+    // built for that purpose rarely names the catalog. Falling straight to
+    // `./skills` then pairs this store with whatever catalog sits in the
+    // working directory — every test that passed its own `hostEnv` reconciled
+    // the developer's real catalog into a per-test store (2026-12-11).
+    this.skillsRoot = path.resolve(skillsDirPath(options.skillsDir ?? this.hostEnv['ATOMA_SKILLS_DIR']));
     if (!this.executorSocket) {
       migratePlatformSkills({ dbPath: this.dbPath, projectsRoot: this.root, skillsRoot: this.skillsRoot });
       reconcilePlatformSkills({ db: this.dbPath, skillsRoot: this.skillsRoot });
