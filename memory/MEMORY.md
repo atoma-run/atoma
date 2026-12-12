@@ -18,7 +18,7 @@
 - [Criteria absolute invariants](criteria-absolute-invariants.md) — 2026-12-05: state a run invariant as a measured number, never "as before"; run 3a171cf3 ended partial on that wording
 - [Showcase English only](showcase-english-only.md) — 2026-12-06: list a project only if every delivered title and request is English; write showable goals in English
 - [Commit message skip marker](commit-message-skip-marker.md) — 2026-12-11: quoting the bracketed skip-ci marker in a commit message skips CI and deploy; check a CI run exists after each push
-- [Graphify local graph](graphify-local-graph.md) — 2026-12-10: on the Mac, `graphify explain "<symbol>"` over graphify-out/ before grepping for structure; covers all code incl. client-gl and scripts, not records/benchmark/memory
+- [Graphify local graph](graphify-local-graph.md) — 2026-12-12: local graph only, hosted Graphify dropped; `graphify explain "<symbol>"` over graphify-out/ before grepping for structure; not records/benchmark/demo-film
 
 ## Current work
 - [Run speed handoff](run-speed-handoff-2026-12-06.md) — 2026-12-07: READ FIRST for run-time work; 10efc325 delivered 24 min $8.45, 00a549a9 failed at 110 min (browser work sent to molecules without a browser), c2a237fd delivered 38.6 min $16.09 (12.4 min on one wrong parent test; the cell then edited the seed fixture to pass it)

@@ -1,5 +1,5 @@
+# Folders the local Graphify graph (graphify-out/) leaves out: evidence archives,
+# benchmark records and the demo film with its own dependency tree.
 records/
 benchmark/
-scripts/
-src/viz/client-gl/
-tests/**/*viz*
+scripts/demo-film/
