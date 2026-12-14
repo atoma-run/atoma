@@ -592,9 +592,13 @@ export function OrgModelsForm({
             {t('settings.orgKeysReadOnly')}
           </p>
         ) : (
-          <p className="gpu-org-models-hint">
-            {t(platformAdmin ? 'settings.orgKeysHintPlatform' : 'settings.orgKeysHint')}
-          </p>
+          <>
+            <p className="gpu-org-models-hint">{t('settings.orgKeysHint')}</p>
+            {/* "You can also…" adds to the base explanation; it never replaces it. */}
+            {platformAdmin ? (
+              <p className="gpu-org-models-hint">{t('settings.orgKeysHintPlatform')}</p>
+            ) : null}
+          </>
         )}
         {canManageOrg && !org.encryptionReady ? (
           <p className="gpu-org-models-hint" role="note">

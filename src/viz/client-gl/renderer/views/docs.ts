@@ -30,6 +30,9 @@ const CONTENT_PAD_COMPACT = 18;
 const CONTENT_MIN_HEIGHT = 112;
 const CARD_GAP = 12;
 const CARD_PAD = 16;
+const CARD_MIN_WIDTH = 300;
+// About 90 characters a line at 16px; card grids keep the full article width.
+const PROSE_MAX_WIDTH = 720;
 const CARD_MIN_HEIGHT = 116;
 const SECTION_GAP = 30;
 
@@ -181,10 +184,15 @@ function drawNavigationCopy(
   };
 }
 
-function sectionColumns(width: number, maximum: number): number {
-  if (maximum <= 1 || width < 460) return 1;
-  if (width < 720) return Math.min(2, maximum);
-  return maximum;
+// A card narrower than this wraps its 16px body at two to four words a line.
+// Rows are balanced so four cards sit 2+2 rather than 3+1.
+function sectionColumns(width: number, maximum: number, count: number): number {
+  const fit = Math.max(
+    1,
+    Math.min(maximum, Math.floor((width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)))
+  );
+  const rows = Math.ceil(count / fit);
+  return Math.max(1, Math.ceil(count / rows));
 }
 
 interface CardMeasurement {
@@ -204,7 +212,7 @@ function drawCardGrid(
   maximumColumns: number,
   flow: boolean
 ): number {
-  const columns = sectionColumns(width, maximumColumns);
+  const columns = sectionColumns(width, maximumColumns, cards.length);
   const cardWidth = Math.max(0, (width - CARD_GAP * (columns - 1)) / columns);
   const background = new Container();
   const connectors = new Container();
@@ -236,7 +244,8 @@ function drawCardGrid(
         cardX + CARD_PAD,
         textY,
         {
-          size: 13,
+          // Same size as the body it heads; weight and colour carry the rank.
+          size: 16,
           weight: '700',
           width: Math.max(0, cardWidth - CARD_PAD * 2),
         }
@@ -321,6 +330,7 @@ function drawArticle(
     Math.min(CONTENT_MAX_WIDTH, rect.width - horizontalPad * 2)
   );
   const x = Math.max(horizontalPad, (rect.width - articleWidth) / 2);
+  const proseWidth = Math.min(articleWidth, PROSE_MAX_WIDTH);
   const page = DOC_PAGES[active];
   let cursor = 24;
 
@@ -340,7 +350,7 @@ function drawArticle(
   const lede = ctx.text(pane.content, snapshot.t(page.ledeKey), x, cursor, {
     size: 16,
     color: GPU_COLORS.muted,
-    width: articleWidth,
+    width: proseWidth,
   });
   cursor += lede.height + 22;
 
@@ -363,7 +373,7 @@ function drawArticle(
       const intro = ctx.text(pane.content, snapshot.t(section.introKey), x, cursor, {
         size: 16,
         color: GPU_COLORS.muted,
-        width: articleWidth,
+        width: proseWidth,
       });
       cursor += intro.height + 14;
     } else {

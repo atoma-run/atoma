@@ -138,7 +138,7 @@ import { cubeTurnPlan } from './cube-turn.js';
 import { viewFrame, viewFrameGutterRects } from './renderer/view-frame.js';
 import { workspaceReaderHeight } from './renderer/views/workspace.js';
 import { navRowDistance, navRowGroup, type GpuUiState, type ViewName } from './store.js';
-import { APPEARANCE_THEMES, CODE_FONT_FAMILY, GPU_COLORS, GPU_LAYOUT, gpuTextRasterOptions, gpuTextSize, sidebarWidthForViewport } from './theme.js';
+import { APPEARANCE_THEMES, CODE_FONT_FAMILY, GPU_COLORS, GPU_LAYOUT, gpuTextRasterOptions, gpuTextSize, sidebarWidthForViewport, UI_FONT_FAMILY } from './theme.js';
 import { VIZ_VISUAL_DEPTH } from './visual-depth.js';
 import type { AuthUiSnapshot } from './AuthControls.js';
 import {
@@ -400,7 +400,8 @@ const FPS_BITMAP_FONT_NAME = 'AtomaFps';
 const FPS_BITMAP_FONT_CACHE_KEY = `${FPS_BITMAP_FONT_NAME}-bitmap`;
 const FPS_BITMAP_STYLE = new TextStyle({
   fontFamily: FPS_BITMAP_FONT_NAME,
-  fontSize: 10,
+  // The 12px text floor (`gpuTextSize`); a BitmapText does not pass through it.
+  fontSize: 12,
   fontWeight: '600',
   fill: GPU_COLORS.text,
 });
@@ -411,7 +412,7 @@ function ensureFpsBitmapFont(resolution: number): void {
     name: FPS_BITMAP_FONT_NAME,
     style: {
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      fontSize: 10,
+      fontSize: 12,
       fontWeight: '600',
       fill: GPU_COLORS.text,
     },
@@ -537,7 +538,7 @@ import { drawSettings } from './renderer/views/settings.js';
 import { drawSectionLoading, revealSection, viewLoadingKey } from './renderer/loading-notice.js';
 import {
   drawSidebar,
-  FOCUS_RAIL_FPS_SCALE,
+  focusRailFpsScale,
   focusRailChromeLayout,
   overviewRailChromeLayout,
   utilityDockOpacity,
@@ -3134,7 +3135,7 @@ export class GpuRenderer {
         fill: color,
         fontFamily: mono
           ? CODE_FONT_FAMILY
-          : '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif',
+          : UI_FONT_FAMILY,
         fontSize: size,
         fontWeight: weight,
         wordWrap: options.width !== undefined && !options.singleLine,
@@ -3626,7 +3627,9 @@ export class GpuRenderer {
      */
     disabled = false,
     /** Null omits the decorative icon when the label already carries one. */
-    iconKind?: ButtonIconKind | null
+    iconKind?: ButtonIconKind | null,
+    /** A row whose label is its title: larger and brighter than a control's. Active buttons keep their own colour. */
+    labelOverride?: { size?: number; color?: number }
   ) {
     const container = new Container();
     container.position.set(x, y);
@@ -3652,10 +3655,12 @@ export class GpuRenderer {
     // string of wide glyphs still overflowed it. A left-aligned label starts at
     // 10 and needs the same breathing room on the right.
     const labelStyle = {
-      size: 11,
-      color: active ? GPU_COLORS.text : GPU_COLORS.muted,
+      size: labelOverride?.size ?? 11,
+      color: active ? GPU_COLORS.text : labelOverride?.color ?? GPU_COLORS.muted,
       weight: active ? '700' : '600',
     } as const;
+    // The icon centres on the label's line, which grows with a larger label.
+    const labelLine = 16 + Math.max(0, gpuTextSize(labelStyle.size) - 12);
     // Existing glyph-only controls and invisible row hit targets already have
     // their own visual content. Text controls reserve an icon plus a 6px gap.
     const compactIcon = centerLabel && width < 64;
@@ -3669,7 +3674,7 @@ export class GpuRenderer {
       ? Math.max(sideInset, (width - this.measureText(fittedLabel, labelStyle) - iconSpace - chevronSpace) / 2)
       : sideInset;
     const textY = labelY ?? Math.max(5, (height - 16) / 2);
-    if (iconSpace) drawButtonIcon(container, iconKind ?? buttonIconKind(id), contentX, textY + (16 - iconSize) / 2, labelStyle.color, iconSize);
+    if (iconSpace) drawButtonIcon(container, iconKind ?? buttonIconKind(id), contentX, textY + (labelLine - iconSize) / 2, labelStyle.color, iconSize);
     const labelText = this.text(container, fittedLabel, contentX + iconSpace, textY, labelStyle);
     labelText.eventMode = 'none';
     if (chevronSpace) drawChevron(container, width - sideInset - CHEVRON_SIZE, (height - CHEVRON_SIZE) / 2,
@@ -4298,7 +4303,7 @@ export class GpuRenderer {
     scanline.alpha = 0.05;
     container.addChild(scanline);
 
-    const labelText = this.text(container, label, 10, 7, {
+    this.text(container, label, 10, 7, {
       size: 9,
       color: GPU_COLORS.muted,
       weight: '500',
@@ -4334,7 +4339,8 @@ export class GpuRenderer {
       scanline.y = 4 + (Math.max(0, phase) * 0.025) % Math.max(8, height - 8);
       scanline.alpha = 0.025 + pulse * 0.045;
       valueText.alpha = 0.9 + pulse * 0.1;
-      labelText.alpha = 0.72 + pulse * 0.18;
+      // The label stays out of the pulse: it is already the muted colour at
+      // the smallest size, and a second dimming takes it under the contrast floor.
       telemetry.forEach((bar, index) => {
         const level = 2 + (Math.sin(phase / 210 + index * 1.37) * 0.5 + 0.5) * 7;
         bar.height = level;
@@ -5587,7 +5593,7 @@ export class GpuRenderer {
     opacityTargets.push(this.drawFpsReadout(
       layout.fps.x + layout.fps.width - 5,
       layout.fps.y + layout.fps.height / 2,
-      FOCUS_RAIL_FPS_SCALE
+      layout.fps.width
     ));
     const setOpacity = (next: number) => {
       const resolved = Math.max(0, Math.min(1, next));
@@ -5660,14 +5666,18 @@ export class GpuRenderer {
    * one missed 120Hz vsync reads as ~116 FPS rather than an alarming 60 FPS.
    * It intentionally survives scene rebuilds caused by wheel input.
    */
-  private drawFpsReadout(right: number, y: number, visualScale = 1): BitmapText {
+  private drawFpsReadout(right: number, y: number, maxWidth = Number.POSITIVE_INFINITY): BitmapText {
     const readout = new BitmapText({
       text: formatFps(this.lastFps),
       style: FPS_BITMAP_STYLE,
     });
     readout.anchor.set(1, 0.5);
     readout.position.set(right, y);
-    readout.scale.set(visualScale);
+    const fit = () => {
+      readout.scale.set(1);
+      readout.scale.set(focusRailFpsScale(readout.width, maxWidth));
+    };
+    fit();
     readout.eventMode = 'none';
     readout.tint = multiplyTint(GPU_COLORS.text, fpsColor(this.lastFps));
     readout.label = 'fps-readout';
@@ -5682,7 +5692,10 @@ export class GpuRenderer {
       this.lastFps = fps;
       const next = formatFps(fps);
       // Even quad layout is needless when the rounded value did not move.
-      if (next !== readout.text) readout.text = next;
+      if (next !== readout.text) {
+        readout.text = next;
+        fit();
+      }
       readout.tint = multiplyTint(GPU_COLORS.text, fpsColor(fps));
     });
     return readout;

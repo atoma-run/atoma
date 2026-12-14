@@ -227,11 +227,21 @@ function factsLine(
  * (owner, 2026-09-22). Alignment is the whole point of the column, so it is a
  * function of what the verdict MEASURES and not of what a constant guessed.
  */
+/**
+ * A verdict's leading glyph alone (`✓ approved` → `✓`). Verdict copy always
+ * leads with one; a string without a space is returned whole.
+ */
+function leadingGlyph(label: string): string {
+  return label.split(' ')[0] ?? label;
+}
+
 export function eventDecisionLeft(cardWidth: number, decisionWidth: number): number {
   return cardWidth - EVENT_TITLE_X - decisionWidth;
 }
 
 const EVENT_TITLE_SIZE = 11;
+/** The gap a title keeps before a verdict reduced to its glyph. */
+const EVENT_GLYPH_GAP = 5;
 /**
  * The view's facts size, not the row's: every line of facts here is one.
  *
@@ -857,9 +867,12 @@ export function drawRuns(
   const count = Math.ceil((maxScroll - minScroll + listHeight) / rowHeight) + 3;
   // The window is expressed in DISPLAY rows; event indices sit one row lower.
   const itemStart = Math.max(0, start - rowOffset);
+  // A compact pane is ~370 units wide: at the wide spacing two lanes took a
+  // third of it and a card kept room for its verdict but not its title. 12 is
+  // what a tree eight lanes deep already gets, so it is not a new geometry.
   const laneSpacing =
     timeline.maxLane > 0
-      ? Math.min(22, 96 / timeline.maxLane)
+      ? Math.min(compact ? 12 : 22, 96 / timeline.maxLane)
       : 22;
   const railInset = 28;
   const labelGutter = 46;
@@ -874,7 +887,7 @@ export function drawRuns(
    */
   const branchCardOffset =
     timeline.maxLane > 0
-      ? Math.floor(Math.min(16, 72 / timeline.maxLane))
+      ? Math.floor(Math.min(compact ? 8 : 16, 72 / timeline.maxLane))
       : 16;
   const railX = (lane: number) => leftX + railInset + lane * laneSpacing;
   const cardBaseX = railX(timeline.maxLane) + labelGutter;
@@ -1044,7 +1057,10 @@ export function drawRuns(
     title: string,
     prose: string,
     facts: string,
-    crystalColor?: number
+    crystalColor?: number,
+    // What the title falls back to when it does not fit: the same rule as a
+    // card's verdict, so a narrow pane reads `Run ended · ✓`, not `✓ d…`.
+    shortTitle?: string
   ): void => {
     const y =
       listY + contentTopPadding + row * rowHeight - scrollY;
@@ -1061,9 +1077,15 @@ export function drawRuns(
       attachLiveAtomaMark(ctx.animatedLayer(listLayer, 'run-now-crystal'),
         callback => ctx.addTicker(callback), cardBaseX + EVENT_TITLE_X, y + (cardHeight - 14) / 2, crystalColor);
     }
+    const bookendTitleStyle = { size: EVENT_TITLE_SIZE, weight: '700' } as const;
+    const bookendTitleRoom = Math.max(0, cardBaseX + cardBaseWidth - EVENT_TITLE_X - titleX);
     const titleLabel = ctx.text(
       listLayer,
-      ctx.fitText(title, Math.max(0, cardBaseWidth - EVENT_TITLE_X * 2), { size: EVENT_TITLE_SIZE, weight: '700' }),
+      ctx.fitText(
+        shortTitle && ctx.measureText(title, bookendTitleStyle) > bookendTitleRoom ? shortTitle : title,
+        bookendTitleRoom,
+        bookendTitleStyle
+      ),
       titleX,
       y + EVENT_TITLE_TOP,
       { size: EVENT_TITLE_SIZE, weight: '700', color: accent, singleLine: true }
@@ -1128,7 +1150,9 @@ export function drawRuns(
       statusColor,
       `${runOver ? snapshot.t('timeline.runEnded') : snapshot.t('timeline.runUnfinished')} · ${statusLabel}`,
       displayedRunError(run.error ?? ''),
-      endFacts
+      endFacts,
+      undefined,
+      `${runOver ? snapshot.t('timeline.runEnded') : snapshot.t('timeline.runUnfinished')} · ${leadingGlyph(statusLabel)}`
     );
   }
   bookend(
@@ -1179,11 +1203,27 @@ export function drawRuns(
     // through the molecule name. Both ends are now driven by the geometry:
     // the title gets the space that is actually free before the actor column,
     // and the actor column starts after whatever the title really measured.
-    const decisionWidth = copy.decision
-      ? ctx.measureText(copy.decision, { size: RUNS_FACTS_SIZE, weight: '700' })
-      : 0;
+    const decisionStyle = { size: RUNS_FACTS_SIZE, weight: '700' } as const;
+    const titleStyle = { size: EVENT_TITLE_SIZE, weight: '700' } as const;
+    const titleRoom = (decisionWidth: number, gap = EVENT_COLUMN_GAP): number => Math.max(
+      0,
+      eventDecisionLeft(cardWidth, decisionWidth) - EVENT_TITLE_X - gap -
+        (cardWidth > 400 ? EVENT_ACTOR_MIN_WIDTH : 0)
+    );
+    // Title first on a narrow card: `Result validation` beside `✕ rejected`
+    // was cut down to `…`. The verdict keeps its glyph and its colour there,
+    // and the detail pane still spells the word.
+    let decision = copy.decision;
+    let decisionWidth = decision ? ctx.measureText(decision, decisionStyle) : 0;
+    let titleGap: number = EVENT_COLUMN_GAP;
+    if (decision && cardWidth <= 400 && ctx.measureText(copy.title, titleStyle) > titleRoom(decisionWidth)) {
+      decision = leadingGlyph(decision);
+      decisionWidth = ctx.measureText(decision, decisionStyle);
+      // A lone glyph needs less air than a word to stay apart from the title.
+      titleGap = EVENT_GLYPH_GAP;
+    }
     const decisionX = eventDecisionLeft(cardWidth, decisionWidth);
-    const titleBudget = Math.max(0, decisionX - EVENT_TITLE_X - EVENT_COLUMN_GAP - (cardWidth > 400 ? EVENT_ACTOR_MIN_WIDTH : 0));
+    const titleBudget = titleRoom(decisionWidth, titleGap);
     const titleLabel = ctx.text(
       cardContent,
       ctx.fitText(copy.title, titleBudget, { size: EVENT_TITLE_SIZE, weight: '700' }),
@@ -1191,10 +1231,10 @@ export function drawRuns(
       EVENT_TITLE_TOP,
       { size: EVENT_TITLE_SIZE, weight: '700', color: eventAccent(event), singleLine: true }
     );
-    if (copy.decision) {
-      ctx.text(cardContent, copy.decision, decisionX, EVENT_DECISION_TOP, {
+    if (decision) {
+      ctx.text(cardContent, decision, decisionX, EVENT_DECISION_TOP, {
         size: RUNS_FACTS_SIZE,
-        color: copy.decision.startsWith('✕') || copy.decision.startsWith('↑')
+        color: decision.startsWith('✕') || decision.startsWith('↑')
           ? GPU_COLORS.warning
           : GPU_COLORS.success,
         weight: '700',
@@ -1207,7 +1247,7 @@ export function drawRuns(
     const actorX = Math.max(118, EVENT_TITLE_X + titleLabel.width + EVENT_COLUMN_GAP);
     // The decision column is only RESERVED when there is a decision to draw;
     // a tool card spends those 118px on its own facts instead.
-    const detailRight = copy.decision
+    const detailRight = decision
       ? decisionX - EVENT_COLUMN_GAP
       : cardWidth - EVENT_TITLE_X;
     // The FOOTER is never the part that gets cut. It carries the facts the
@@ -1533,10 +1573,16 @@ function drawRunSummaryCard(
   // Expanded, this card hides NOTHING. Collapsed, it keeps the goal to about
   // two lines and the verdict alone — so the caret always changes something,
   // which it did not when the goal happened to be short.
+  // The clamp exists to keep the goal to two lines, so a goal that already
+  // fits them is shown whole: a character cap cut `Add the fro…` and saved no
+  // height. Decided before drawing, from measured width; 0.9 absorbs the
+  // room word-wrap loses, and an explicit line break keeps the clamp.
+  const fitsTwoLines = !heading.title.includes('\n') &&
+    ctx.measureText(heading.title, { size: 12, weight: '400' }) <= 2 * (innerWidth - 8) * 0.9;
   const goalText = new Container();
   const title = ctx.text(
     goalText,
-    expanded ? heading.title : truncate(heading.title, COLLAPSED_TITLE_CHARS),
+    expanded || fitsTwoLines ? heading.title : truncate(heading.title, COLLAPSED_TITLE_CHARS),
     0,
     0,
     {

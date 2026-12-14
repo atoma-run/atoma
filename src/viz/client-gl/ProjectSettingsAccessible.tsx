@@ -126,7 +126,6 @@ function ComputeSection({ view, t, locale, onActivate }: { view: ComputeSettings
   const selected = computeTargetKey(view.selected), saved = computeTargetKey(view.project.target);
   return <section aria-label={t('compute.title')} aria-busy={view.busy}>
     <h2>{t('compute.title')}</h2><p>{t('compute.intro')}</p>
-    {showComputeSetup(view.project) ? <a href="/compute/setup">{t('compute.connectComputer')}</a> : null}
     <fieldset disabled={!view.project.canEdit || view.busy}>
       <legend>{t('compute.target')}</legend>
       <label><input type="radio" name="compute-target" checked={selected === 'hosted'} disabled={!view.project.hostedAllowed}
@@ -142,6 +141,7 @@ function ComputeSection({ view, t, locale, onActivate }: { view: ComputeSettings
       </div>)}
     </fieldset>
     {!view.project.devices.length ? <p>{t('compute.empty')}</p> : null}
+    {showComputeSetup(view.project) ? <a href="/compute/setup">{t('compute.connectComputer')}</a> : null}
     <p>{t('compute.scope')}</p>
     {(view.project.pendingRuns ?? []).map(run => {
       const { text, action } = pendingComputeRunRow(run, t, locale);

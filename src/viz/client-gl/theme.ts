@@ -12,6 +12,9 @@ export function gpuTextRasterOptions() {
   };
 }
 
+/** The UI face: every canvas label that is not code, the hover bubble included. */
+export const UI_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+
 /** GitHub Primer's monospace stack, shared by canvas code and its semantic twin. */
 export const CODE_FONT_FAMILY = 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
 
@@ -96,6 +99,12 @@ export const GPU_LAYOUT = {
   pagePadding: 12,
   rowHeight: 46,
 } as const;
+
+/**
+ * Widest text column in the Registry and Skills detail panes: about 100
+ * characters at the 12px floor. Past it the eye loses the line on return.
+ */
+export const DETAIL_MEASURE = 720;
 
 /**
  * The rail gives space back before a view is pushed off-screen. This exact

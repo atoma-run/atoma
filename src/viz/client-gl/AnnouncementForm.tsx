@@ -143,7 +143,6 @@ export function AnnouncementForm({
       <input
         className="gpu-dom-input"
         aria-label={`${t('announce.fieldTitle')} — ${LOCALE_NAMES[locale]}`}
-        placeholder={t('announce.fieldTitle')}
         maxLength={ANNOUNCEMENT_TITLE_MAX}
         value={source.title}
         onChange={(event) => edit(locale, 'title', event.target.value)}
@@ -154,7 +153,6 @@ export function AnnouncementForm({
       <textarea
         className="gpu-dom-input"
         aria-label={`${t('announce.fieldBody')} — ${LOCALE_NAMES[locale]}`}
-        placeholder={t('announce.fieldBody')}
         maxLength={ANNOUNCEMENT_BODY_MAX}
         value={source.body}
         onChange={(event) => edit(locale, 'body', event.target.value)}

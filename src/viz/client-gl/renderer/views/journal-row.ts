@@ -18,8 +18,15 @@ import { timestampTooltip } from '../relative-time.js';
  * server shows its raw label rather than hiding the rows around it.
  */
 
-export const JOURNAL_ROW_HEIGHT = 48;
-export const JOURNAL_ROW_HEIGHT_COMPACT = 72;
+// 22px between a row's own lines against 34px to the next row: an event has
+// to read as one group, not as lines of an even list.
+export const JOURNAL_ROW_HEIGHT = 56;
+export const JOURNAL_ROW_HEIGHT_COMPACT = 80;
+/**
+ * The gap a row carries BELOW itself beyond the list's own padding. A list
+ * subtracts it once, or its panel ends bottom-heavy under the last row.
+ */
+export const JOURNAL_ROW_TRAILING_GAP = 8;
 /** With an `extra` line, a row needs one more text line's worth of space. */
 export const JOURNAL_ROW_EXTRA = 20;
 
@@ -105,25 +112,34 @@ export function drawJournalRow(
       ctx.tooltip(parent, { x: x + 8, y, width: stampWidth, height: 13, text: exact });
     }
   }
-  ctx.text(parent, event.kind, x + stampWidth + 14, y, {
+  // Compact: the kind is the longer of the two, so it takes the full second
+  // line and the short actor word shares the first with the stamp.
+  const lineWidth = Math.max(0, innerWidth - 16);
+  ctx.text(parent, event.kind, compact ? x + 8 : x + stampWidth + 14, compact ? y + 20 : y, {
     size: 14,
     color,
     mono: true,
     singleLine: true,
-    width: compact ? Math.max(0, innerWidth - stampWidth - 22) : Math.min(ctx.measureText(event.kind, { size: 14, mono: true }), Math.max(0, innerWidth - stampWidth - actorWidth - 30)),
+    width: compact ? lineWidth : Math.min(ctx.measureText(event.kind, { size: 14, mono: true }), Math.max(0, innerWidth - stampWidth - actorWidth - 30)),
   });
-  ctx.text(parent, event.summary, x + 8, y + (compact ? 40 : 22), {
+  // A kind longer than the narrowest column is still cut: keep it reachable.
+  if (compact) ctx.tooltip(parent, { x: x + 8, y: y + 20, width: lineWidth, height: 18, text: event.kind });
+  const summaryY = y + (compact ? 40 : 22);
+  ctx.text(parent, event.summary, x + 8, summaryY, {
     size: 14,
     color: GPU_COLORS.text,
     singleLine: true,
-    width: Math.max(0, innerWidth - 16),
+    width: lineWidth,
   });
+  // The summary is the row's content and is cut to one line: the bubble is
+  // the only place its full text can be read.
+  ctx.tooltip(parent, { x: x + 8, y: summaryY, width: lineWidth, height: 18, text: event.summary });
   ctx.text(
     parent,
     event.actorType,
-    compact ? x + 8 : Math.min(x + innerWidth - actorWidth - 8, x + stampWidth + 30 + ctx.measureText(event.kind, { size: 14, mono: true })),
-    y + (compact ? 20 : 0),
-    { size: 13, color: GPU_COLORS.muted, mono: true, singleLine: true, width: compact ? Math.max(0, innerWidth - 16) : actorWidth }
+    compact ? x + stampWidth + 14 : Math.min(x + innerWidth - actorWidth - 8, x + stampWidth + 30 + ctx.measureText(event.kind, { size: 14, mono: true })),
+    y,
+    { size: 13, color: GPU_COLORS.muted, mono: true, singleLine: true, width: compact ? Math.max(0, innerWidth - stampWidth - 22) : actorWidth }
   );
   if (options.extra) {
     ctx.text(parent, options.extra, x + 8, y + (compact ? 60 : 42), {

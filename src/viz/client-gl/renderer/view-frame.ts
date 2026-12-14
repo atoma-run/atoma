@@ -120,6 +120,30 @@ export function viewFrame(
   };
 }
 
+const TITLE_STYLE = { size: VIEW_FRAME_TITLE_SIZE, weight: '700' } as const;
+const SUBTITLE_STYLE = { size: UI_TYPE.meta, color: GPU_COLORS.muted } as const;
+
+/** Where the subtitle starts and what is left for it: the ONE definition, for drawing and for choosing copy. */
+function viewFrameSubtitleSpan(ctx: Pick<RendererCtx, 'measureText'>, frame: ViewFrame, fittedTitle: string): { x: number; width: number } {
+  const titleWidth = ctx.measureText(fittedTitle, TITLE_STYLE);
+  const x = frame.innerX + Math.max(
+    titleWidth + SUBTITLE_TITLE_GAP,
+    frame.innerWidth >= SUBTITLE_X + 100 ? SUBTITLE_X : 0
+  );
+  return { x, width: Math.max(0, frame.innerX + frame.innerWidth - x) };
+}
+
+/**
+ * The first candidate that fits whole beside the title, longest first; the
+ * last one when none does, left to the frame's own ellipsis. The subtitle
+ * cannot stack, so a narrow column chooses shorter copy instead of a cut word.
+ */
+export function fitViewFrameSubtitle(ctx: Pick<RendererCtx, 'measureText' | 'fitText'>, frame: ViewFrame,
+  title: string, candidates: readonly string[]): string {
+  const { width } = viewFrameSubtitleSpan(ctx, frame, ctx.fitText(title, frame.innerWidth, TITLE_STYLE));
+  return candidates.find(candidate => ctx.measureText(candidate, SUBTITLE_STYLE) <= width) ?? candidates.at(-1) ?? '';
+}
+
 /** Draw the frame, its title, and an optional muted subtitle beside it. */
 export function drawViewFrame(
   ctx: RendererCtx,
@@ -139,10 +163,7 @@ export function drawViewFrame(
     2
   );
   surface.label = 'view-frame-primary';
-  const titleStyle = {
-    size: VIEW_FRAME_TITLE_SIZE,
-    weight: '700',
-  } as const;
+  const titleStyle = TITLE_STYLE;
   const fittedTitle = ctx.fitText(title, frame.innerWidth, titleStyle);
   ctx.text(ctx.root, fittedTitle, frame.innerX, frame.y + VIEW_FRAME_TITLE_Y, {
     ...titleStyle,
@@ -151,18 +172,13 @@ export function drawViewFrame(
   });
   if (subtitle) {
     const subtitleY = frame.y + VIEW_FRAME_TITLE_Y + 5;
-    const subtitleStyle = { size: UI_TYPE.meta, color: GPU_COLORS.muted } as const;
+    const subtitleStyle = SUBTITLE_STYLE;
     // A narrow column (a phone) keeps the subtitle ON THE TITLE LINE, measured
     // from the title's own width and ellipsised to what is left. It used to
     // stack under the title, which put it exactly where
     // `VIEW_FRAME_CONTENT_TOP` starts the content — and the DOM Projects guide
     // sits there, so the count was drawn under the overlay (2026-09-15).
-    const titleWidth = ctx.measureText(fittedTitle, titleStyle);
-    const subtitleX = frame.innerX + Math.max(
-      titleWidth + SUBTITLE_TITLE_GAP,
-      frame.innerWidth >= SUBTITLE_X + 100 ? SUBTITLE_X : 0
-    );
-    const available = Math.max(0, frame.innerX + frame.innerWidth - subtitleX);
+    const { x: subtitleX, width: available } = viewFrameSubtitleSpan(ctx, frame, fittedTitle);
     if (available === 0) return;
     ctx.text(
       ctx.root,

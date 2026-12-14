@@ -4,6 +4,7 @@ import {
   buildLlmStartDetail,
   compactModelName,
   fmtTokenCount,
+  gpuBatchCardCopy,
   gpuEventCardCopy,
   llmUsageLabel,
   modelPairLabel,
@@ -30,6 +31,22 @@ describe('readable event names', () => {
     expect(gpuEventCardCopy(event, t).title).toBe('Record success');
     expect(gpuEventCardCopy(event, (key) => `localized:${key}`).title).toBe('localized:eventAction.recordSuccess');
     expect(gpuEventCardCopy({ ...event, kind: 'tool', name: 'validate_html' }, t).title).toBe('Validate HTML');
+  });
+});
+
+describe('card facts without placeholders', () => {
+  it('drops an unrecorded duration or cost instead of printing a dash', () => {
+    const ts = Date.parse('2026-08-14T10:00:00.000Z');
+    const llm = gpuEventCardCopy({ id: 'l', ts, kind: 'llm', role: 'plan', model: 'claude-x', durationMs: 900 }, t);
+    const tool = gpuEventCardCopy({ id: 't', ts, kind: 'tool', name: 'read_file' }, t);
+    const batch = gpuBatchCardCopy([{ id: 'b', ts, kind: 'tool', name: 'read_file' }], t);
+    expect(llm.footer).toContain('claude-x');
+    for (const footer of [llm.footer, tool.footer]) {
+      expect(footer).not.toContain('—');
+      expect(footer).not.toMatch(/^ · | · $| · {2}· /);
+      expect(footer.length).toBeGreaterThan(0);
+    }
+    expect(batch.footer).not.toContain('—');
   });
 });
 

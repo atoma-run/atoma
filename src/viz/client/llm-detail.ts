@@ -16,7 +16,7 @@ export function llmDetailNodes(
     const task = branch?.label ?? (!event.branchId ? run.task?.description : undefined);
     if (typeof task === 'string' && task.trim()) nodes.push({
       kind: 'field', key: 'mission', label: t('detail.planning.mission'),
-      value: task, presentation: 'text', tone: 'info',
+      value: task, presentation: 'text', tone: 'neutral',
     });
   }
   nodes.push({

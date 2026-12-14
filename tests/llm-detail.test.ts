@@ -28,6 +28,10 @@ describe('readable LLM detail', () => {
     expect(JSON.stringify(nodes)).toContain('detail.llm.missingResponse');
     expect(JSON.stringify(nodes)).toContain('detail.skillContext.truncated');
   });
+  it('draws the assigned task as prose, not in the link colour', () => {
+    const nodes = llmDetailNodes(event, run, [], false, t);
+    expect(nodes[0]).toMatchObject({ key: 'mission', tone: 'neutral', presentation: 'text' });
+  });
   it('never substitutes the root task for an unknown branch instruction', () => {
     const nodes = llmDetailNodes({ ...event, branchId: 'missing' }, { ...run, task: { description: 'Root task' } }, [], false, t);
     expect(nodes.some(node => node.key === 'mission')).toBe(false);

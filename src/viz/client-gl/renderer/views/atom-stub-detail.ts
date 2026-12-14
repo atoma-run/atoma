@@ -3,7 +3,7 @@ import { fmtCost, runActorActivity, type AtomView } from '../../../client/run-ut
 import type { VizRun } from '../../../client/types.js';
 import { taxonomyForTier } from '../../../../core/taxonomy.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
-import { GPU_COLORS } from '../../theme.js';
+import { DETAIL_MEASURE, GPU_COLORS } from '../../theme.js';
 import { createScrollPane } from '../scroll-pane.js';
 
 /**
@@ -34,19 +34,21 @@ export function drawAtomStubDetail(
 ): void {
   const { name, tier } = atom.snapshot;
   const runActor = atom.stub.kind === 'run-actor' ? atom.stub.key : undefined;
-  ctx.text(ctx.root, name, x + 18, y + 16, { size: 16, weight: '700' });
+  const innerWidth = Math.min(width - 36, DETAIL_MEASURE);
+  ctx.text(ctx.root, name, x + 18, y + 16, { size: 18, weight: '700', width: innerWidth, singleLine: true });
   const rank = runActor || !(tier === 1 || tier === 2 || tier === 3)
     ? ''
     : `L${tier} ${snapshot.t(`rank.${taxonomyForTier(tier).rank}`)} · `;
-  ctx.text(
+  const badge = ctx.text(
     ctx.root,
     rank + snapshot.t(runActor ? 'registry.runActor.badge' : 'registry.unrecorded.badge'),
     x + 18,
-    y + 43,
-    { size: 10, color: GPU_COLORS.muted }
+    y + 44,
+    { size: 12, color: GPU_COLORS.muted, width: innerWidth }
   );
 
-  const paneTop = y + 70;
+  // A wrapped badge line pushes the pane down instead of running under it.
+  const paneTop = y + 44 + Math.max(16, badge.height) + 10;
   const pane = createScrollPane(ctx.root, {
     x,
     y: paneTop,
@@ -56,20 +58,19 @@ export function drawAtomStubDetail(
     // The badge line above is flat text; the pane ends on the panel's edge.
     air: { top: 12 },
   });
-  const innerWidth = width - 36;
   let cursor = 0;
   const heading = (label: string): void => {
     ctx.text(pane.content, label.toUpperCase(), 18, cursor, {
-      size: 9,
+      size: 12,
       weight: '700',
       color: GPU_COLORS.muted,
       width: innerWidth,
     });
-    cursor += 14 + HEADING_GAP;
+    cursor += 16 + HEADING_GAP;
   };
   const body = (value: string, options: { mono?: boolean; muted?: boolean } = {}): void => {
     const drawn = ctx.text(pane.content, value, 18, cursor, {
-      size: options.mono ? 10 : 12,
+      size: options.mono ? 12 : 13,
       ...(options.mono ? { mono: true } : {}),
       color: options.muted ? GPU_COLORS.muted : GPU_COLORS.text,
       width: innerWidth,

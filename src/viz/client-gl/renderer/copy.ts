@@ -218,6 +218,15 @@ export function eventDecision(event: VizEvent, t: GpuTranslate): string {
   return '';
 }
 
+/**
+ * A card's facts joined on one line, without the "—" `fmtMs`/`fmtCost` return
+ * for a value that was never recorded: a placeholder costs the densest line
+ * in the client a separator and says nothing.
+ */
+function facts(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter((part) => part && part !== '—').join(' · ');
+}
+
 export interface GpuEventCardCopy {
   title: string;
   meta: string;
@@ -397,16 +406,16 @@ export function gpuEventCardCopy(event: VizEvent, t: GpuTranslate): GpuEventCard
     : '';
   const footer =
     event.kind === 'llm'
-      ? [
+      ? facts([
         modelPairLabel(event.model, event.servedModel),
         llmUsageLabel(event.usage, t),
         fmtMs(event.durationMs),
         fmtCost(event.costUsd),
         stopReasonLabel(event.stopReason, t),
         time,
-      ].filter(Boolean).join(' · ')
+      ])
       : event.kind === 'tool'
-        ? [fmtMs(event.durationMs), time].filter(Boolean).join(' · ')
+        ? facts([fmtMs(event.durationMs), time])
         : event.kind === 'trust'
           ? [`✓${scalar(event['successes'], '0')}/✗${scalar(event['failures'], '0')}`, time].filter(Boolean).join(' · ')
           : event.kind === 'skill'
@@ -421,13 +430,13 @@ export function gpuEventCardCopy(event: VizEvent, t: GpuTranslate): GpuEventCard
             : event.kind === 'registry'
               ? [registryVersionLabel, time].filter(Boolean).join(' · ')
               : event.kind === 'jev'
-                ? [
+                ? facts([
                     event.servedModel ?? scalar(event['evaluator']),
                     jevAnswerLabel(event, t),
                     fmtMs(event.durationMs),
                     fmtCost(event.costUsd),
                     time,
-                  ].filter(Boolean).join(' · ')
+                  ])
                 : [event.model, time].filter(Boolean).join(' · ');
   return { title, meta, body, footer, decision: eventDecision(event, t) };
 }
@@ -448,7 +457,7 @@ export function gpuBatchCardCopy(batch: readonly VizEvent[], t: GpuTranslate): G
     title: t('card.batch.title', { tool: toolDisplayName(first.name ?? 'tool', t), n: batch.length }),
     meta: gpuEventCardCopy(first, t).meta,
     body: batch.map(batchArgumentSummary).filter(Boolean).join(' · '),
-    footer: [fmtMs(durationMs), clockTime(first.ts)].filter(Boolean).join(' · '),
+    footer: facts([fmtMs(durationMs), clockTime(first.ts)]),
     decision: failed ? t('card.batch.failed', { n: failed }) : '',
   };
 }

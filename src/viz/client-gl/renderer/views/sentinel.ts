@@ -9,10 +9,9 @@ import {
 import { drawLoadingNotice } from '../loading-notice.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
 import { GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
-import { truncate } from '../copy.js';
 import { createScrollPane } from '../scroll-pane.js';
 import { drawViewFrame, viewFrame, VIEW_FRAME_PAD } from '../view-frame.js';
-import { drawJournalRow, journalRowHeight, SEVERITY_COLORS } from './journal-row.js';
+import { drawJournalRow, journalRowHeight, JOURNAL_ROW_TRAILING_GAP, SEVERITY_COLORS } from './journal-row.js';
 
 /**
  * THE SENTINEL SCREEN — five tabs, one question each.
@@ -49,8 +48,6 @@ const STAT_HEIGHT = 52;
 const STAT_GAP = 10;
 const COVERAGE_ROW_HEIGHT = 34;
 const COVERAGE_ROW_HEIGHT_COMPACT = 56;
-const RULE_ROW_HEIGHT = 46;
-const RULE_ROW_HEIGHT_COMPACT = 74;
 const ASSAY_ROW_HEIGHT = 40;
 const ASSAY_ROW_HEIGHT_COMPACT = 60;
 const ASSAY_ROW_GAP = 6;
@@ -242,12 +239,12 @@ export function drawSentinel(
           ctx.text(body, `${statusLabel} · ${verdictLabel(row)}`, textX, inner + 32,
             { ...verdictStyle, color: TONE_COLORS[tone], width: innerWidth - 24, singleLine: true });
         } else {
-          ctx.text(body, date, textX, inner + 2, { ...dateStyle, width: dateWidth - 12, singleLine: true });
+          ctx.text(body, date, textX, inner + 1, { ...dateStyle, width: dateWidth - 12, singleLine: true });
           const skillX = textX + dateWidth;
           const verdictX = columnX + innerWidth - 12 - verdictWidth;
           const statusWidth = Math.min(140, Math.max(0, (verdictX - skillX) * 0.35));
           ctx.text(body, row.skillId, skillX, inner, { size: 11, weight: '600', width: Math.max(0, verdictX - skillX - statusWidth - 12), singleLine: true });
-          ctx.text(body, statusLabel, verdictX - statusWidth, inner + 2,
+          ctx.text(body, statusLabel, verdictX - statusWidth, inner + 1,
             { size: 10, color: row.status === 'completed' ? GPU_COLORS.muted : GPU_COLORS.warning, width: statusWidth - 8, singleLine: true });
           ctx.text(body, verdictLabel(row), verdictX, inner + 1, { ...verdictStyle, color: TONE_COLORS[tone], width: verdictWidth, singleLine: true });
         }
@@ -261,9 +258,22 @@ export function drawSentinel(
             drawLoadingNotice(ctx, body, t('loading.assayer'), textX, inner, { width: innerWidth - 24 });
             inner += 34;
           }
-          for (const line of assayDetailLines(assay, t)) {
-            const drawn = ctx.text(body, line, textX, inner, { size: 10, color: GPU_COLORS.muted, width: innerWidth - 24 });
-            inner += Math.max(14, drawn.height) + 8;
+          // Drawn by role: the decision and each case's goal lead, the two
+          // arms sit indented as a pair, the rest stays muted context. The
+          // measure is capped so a wrapped goal keeps a readable line.
+          const detailWidth = Math.max(0, Math.min(innerWidth - 24, 720));
+          const detail = assayDetailLines(assay, t);
+          for (const [index, line] of detail.entries()) {
+            const arm = line.role === 'arm';
+            if (line.role === 'caseHeading') inner += 6;
+            const drawn = ctx.text(body, line.text, arm ? textX + 12 : textX, inner, {
+              size: line.role === 'summary' ? 11 : 10,
+              color: arm || line.role === 'meta' ? GPU_COLORS.muted : GPU_COLORS.text,
+              ...(line.role === 'caseHeading' ? { weight: '700' } : {}),
+              width: arm ? Math.max(0, detailWidth - 12) : detailWidth,
+            });
+            const paired = (arm && detail[index + 1]?.role === 'arm') || line.role === 'caseHeading';
+            inner += Math.max(14, drawn.height) + (paired ? 4 : 8);
           }
           inner += 4;
         }
@@ -293,19 +303,32 @@ export function drawSentinel(
     } else {
       const rowHeight = compact ? COVERAGE_ROW_HEIGHT_COMPACT : COVERAGE_ROW_HEIGHT;
       const listHeight = live.length * rowHeight + 12;
-      ctx.panel(pane.content, x, cursor, panelWidth, listHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
+      ctx.panel(pane.content, columnX, cursor, innerWidth, listHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
+      // The id column is measured from the ids the rows carry and ceilinged
+      // as a share of the card; every text is one line, so a long title or a
+      // UUID can never land on its neighbour.
+      const idStyle = { size: 10, mono: true } as const;
+      const idWidth = compact ? 0 : Math.min(innerWidth * 0.4,
+        Math.max(0, ...live.map(run => Math.ceil(ctx.measureText(run.runId, idStyle)))) + 14);
+      const idX = columnX + innerWidth - 12 - Math.max(0, idWidth - 14);
       let rowY = cursor + 8;
       for (const run of live) {
         if (pane.visible(rowY, rowY + rowHeight)) {
-          ctx.text(pane.content, t(`sentinel.corpus.${run.corpus}`).toUpperCase(), columnX + 8, rowY, {
-            size: 9, weight: '700', color: CORPUS_COLORS[run.corpus] ?? GPU_COLORS.muted, width: 72,
+          const title = run.label ?? run.runId;
+          ctx.text(pane.content, t(`sentinel.corpus.${run.corpus}`).toUpperCase(), columnX + 12, rowY + 1, {
+            size: 9, weight: '700', color: CORPUS_COLORS[run.corpus] ?? GPU_COLORS.muted, width: 72, singleLine: true,
           });
-          ctx.text(pane.content, truncate(run.label ?? run.runId, 48), columnX + 88, rowY, {
-            size: 11, width: compact ? Math.max(0, innerWidth - 96) : Math.max(0, innerWidth - 300),
+          ctx.text(pane.content, title, columnX + 92, rowY, {
+            size: 11, singleLine: true,
+            width: compact ? Math.max(0, innerWidth - 104) : Math.max(0, idX - 12 - (columnX + 92)),
           });
-          ctx.text(pane.content, run.runId, compact ? columnX + 8 : columnX + innerWidth - 210, rowY + (compact ? 18 : 1), {
-            size: 8, color: GPU_COLORS.muted, mono: true, width: compact ? Math.max(0, innerWidth - 16) : 210,
+          ctx.text(pane.content, run.runId, compact ? columnX + 12 : idX, rowY + (compact ? 20 : 1), {
+            ...idStyle, color: GPU_COLORS.muted, singleLine: true,
+            width: compact ? Math.max(0, innerWidth - 24) : Math.max(0, idWidth - 14),
           });
+          // One-line rows are lossy: the bubble carries the whole title and id.
+          ctx.tooltip(pane.content, { x: columnX, y: rowY - 4, width: innerWidth, height: rowHeight - 4,
+            text: title === run.runId ? run.runId : `${title}\n${run.runId}` });
           // The row IS the control: opening the run is the only action this
           // screen offers, and it is a read.
           ctx.button(pane.content, `sentinel.run.${run.runId}`, 'button', '', columnX, rowY - 4,
@@ -323,30 +346,38 @@ export function drawSentinel(
   } else if (section === 'rules') {
     // ---------------------------------------------------------- rule table
     heading(t('sentinel.rules'));
-    const ruleRowHeight = compact ? RULE_ROW_HEIGHT_COMPACT : RULE_ROW_HEIGHT;
     if (rules.length === 0) {
       note(t('sentinel.rulesEmpty'));
     } else {
-      const rulesHeight = rules.length * ruleRowHeight + 12;
-      ctx.panel(pane.content, x, cursor, panelWidth, rulesHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
-      let ruleY = cursor + 8;
+      // A rule's prose wraps, so a row is as tall as its drawn prose: every
+      // rule is drawn (the catalogue is a handful of rows) into a detached
+      // layer and the panel takes the summed height. The kind sits in one
+      // column right after the ids, measured from them, never at the far edge.
+      const body = new Container();
+      const idStyle = { size: 10, weight: '600', mono: true } as const;
+      const textWidth = Math.max(0, innerWidth - 24);
+      const idWidth = compact ? 0 : Math.min(innerWidth * 0.5,
+        Math.max(0, ...rules.map(rule => Math.ceil(ctx.measureText(rule.id, idStyle)))) + 14);
+      const rulesTop = cursor;
+      let ruleY = rulesTop + 8;
       for (const rule of rules) {
-        if (pane.visible(ruleY, ruleY + ruleRowHeight)) {
-          ctx.text(pane.content, rule.id, columnX + 8, ruleY, {
-            size: 10, weight: '600', mono: true, width: compact ? Math.max(0, innerWidth - 16) : 220,
-          });
-          ctx.text(pane.content, rule.kind, compact ? columnX + 8 : columnX + innerWidth - 150, ruleY + (compact ? 16 : 0), {
-            size: 9, color: SEVERITY_COLORS[rule.kind === 'security.flagged' ? 'security' : 'warning'], mono: true,
-            width: compact ? Math.max(0, innerWidth - 16) : 150,
-          });
-          // A rule with no catalog entry shows nothing rather than its key: the
-          // id above it already names the rule.
-          const prose = t(`sentinel.rule.${rule.id}`);
-          ctx.text(pane.content, prose === `sentinel.rule.${rule.id}` ? '' : prose, columnX + 8, ruleY + (compact ? 32 : 16),
-            { size: 10, color: GPU_COLORS.muted, width: Math.max(0, innerWidth - 16) });
-        }
-        ruleY += ruleRowHeight;
+        ctx.text(body, rule.id, columnX + 12, ruleY, {
+          ...idStyle, singleLine: true, width: compact ? textWidth : Math.max(0, idWidth - 14),
+        });
+        ctx.text(body, rule.kind, compact ? columnX + 12 : columnX + 12 + idWidth, ruleY + (compact ? 16 : 1), {
+          size: 9, color: SEVERITY_COLORS[rule.kind === 'security.flagged' ? 'security' : 'warning'], mono: true,
+          singleLine: true, width: compact ? textWidth : Math.max(0, textWidth - idWidth),
+        });
+        // A rule with no catalog entry shows nothing rather than its key: the
+        // id above it already names the rule.
+        const prose = t(`sentinel.rule.${rule.id}`);
+        const drawn = ctx.text(body, prose === `sentinel.rule.${rule.id}` ? '' : prose, columnX + 12, ruleY + (compact ? 32 : 16),
+          { size: 10, color: GPU_COLORS.muted, width: Math.min(textWidth, 760) });
+        ruleY += (compact ? 32 : 16) + Math.max(14, drawn.height) + 10;
       }
+      const rulesHeight = ruleY - rulesTop + 4;
+      ctx.panel(pane.content, columnX, rulesTop, innerWidth, rulesHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
+      pane.content.addChild(body);
       cursor += rulesHeight + SECTION_GAP;
     }
   } else {
@@ -378,8 +409,8 @@ export function drawSentinel(
       const wide = innerWidth >= FINDINGS_TABLE_MIN_WIDTH;
       const rowHeight = wide ? FINDING_ROW_HEIGHT : journalRowHeight(compact, true);
       const headerHeight = wide ? FINDING_HEADER_HEIGHT : 0;
-      const listHeight = findings.length * rowHeight + headerHeight + 12;
-      ctx.panel(pane.content, x, cursor, panelWidth, listHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
+      const listHeight = findings.length * rowHeight + headerHeight + 12 - (wide ? 0 : JOURNAL_ROW_TRAILING_GAP);
+      ctx.panel(pane.content, columnX, cursor, innerWidth, listHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
       let rowY = cursor + 8;
       if (wide) {
         // One line per finding, in columns MEASURED from the copy the rows
@@ -394,25 +425,28 @@ export function drawSentinel(
         const ruleWidth = measure(facts.map(fact => fact.ruleId), mono, 0.18);
         const corpusWidth = measure(facts.map(fact => t(`sentinel.corpus.${fact.corpus}`).toUpperCase()), { size: 9, weight: '700' }, 0.1);
         const runWidth = measure(facts.map(fact => fact.finding.runId ?? ''), mono, 0.24);
-        const actorWidth = measure(actors, mono, 0.12);
+        // An actor column that says the same word on every row tells nothing:
+        // it yields its width to the summary and the bubble keeps the fact.
+        const showActor = new Set(actors).size > 1;
+        const actorWidth = showActor ? measure(actors, mono, 0.12) : 0;
         const columns = {
-          when: columnX + 8,
-          rule: columnX + 8 + whenWidth,
-          corpus: columnX + 8 + whenWidth + ruleWidth,
-          run: columnX + 8 + whenWidth + ruleWidth + corpusWidth,
-          summary: columnX + 8 + whenWidth + ruleWidth + corpusWidth + runWidth,
-          actor: columnX + innerWidth - 8 - actorWidth,
+          when: columnX + 12,
+          rule: columnX + 12 + whenWidth,
+          corpus: columnX + 12 + whenWidth + ruleWidth,
+          run: columnX + 12 + whenWidth + ruleWidth + corpusWidth,
+          summary: columnX + 12 + whenWidth + ruleWidth + corpusWidth + runWidth,
+          actor: columnX + innerWidth - 12 - actorWidth,
         };
-        const summaryWidth = Math.max(0, columns.actor - columns.summary - 14);
+        const summaryWidth = Math.max(0, columns.actor - columns.summary - (showActor ? 14 : 0));
         const headerStyle = { size: 9, weight: '600', color: GPU_COLORS.muted, singleLine: true } as const;
         ctx.text(pane.content, t('sentinel.col.when'), columns.when, rowY, { ...headerStyle, width: whenWidth - 14 });
         ctx.text(pane.content, t('sentinel.col.rule'), columns.rule, rowY, { ...headerStyle, width: ruleWidth - 14 });
         ctx.text(pane.content, t('sentinel.col.corpus'), columns.corpus, rowY, { ...headerStyle, width: corpusWidth - 14 });
         ctx.text(pane.content, t('sentinel.col.run'), columns.run, rowY, { ...headerStyle, width: runWidth - 14 });
         ctx.text(pane.content, t('sentinel.col.summary'), columns.summary, rowY, { ...headerStyle, width: summaryWidth });
-        ctx.text(pane.content, t('sentinel.col.actor'), columns.actor, rowY, { ...headerStyle, width: actorWidth });
+        if (showActor) ctx.text(pane.content, t('sentinel.col.actor'), columns.actor, rowY, { ...headerStyle, width: actorWidth });
         const divider = new Graphics();
-        divider.rect(columnX + 8, rowY + FINDING_HEADER_HEIGHT - 6, innerWidth - 16, 1).fill({ color: GPU_COLORS.border, alpha: 0.8 });
+        divider.rect(columnX + 12, rowY + FINDING_HEADER_HEIGHT - 6, innerWidth - 24, 1).fill({ color: GPU_COLORS.border, alpha: 0.8 });
         pane.content.addChild(divider);
         rowY += FINDING_HEADER_HEIGHT;
         for (const [index, fact] of facts.entries()) {
@@ -427,11 +461,12 @@ export function drawSentinel(
             });
             ctx.text(pane.content, finding.runId ?? '', columns.run, textY, { ...mono, color: GPU_COLORS.muted, width: runWidth - 14, singleLine: true });
             ctx.text(pane.content, finding.summary, columns.summary, textY, { size: 11, width: summaryWidth, singleLine: true });
-            ctx.text(pane.content, actors[index] ?? '', columns.actor, textY, { ...mono, color: GPU_COLORS.muted, width: actorWidth, singleLine: true });
+            if (showActor) ctx.text(pane.content, actors[index] ?? '', columns.actor, textY, { ...mono, color: GPU_COLORS.muted, width: actorWidth, singleLine: true });
             // A one-line row is lossy: the bubble carries the exact instant,
-            // the whole summary and the kind the row had no column for.
+            // the whole summary, the kind the row had no column for, and the
+            // run id and actor a narrow or omitted column may not show whole.
             ctx.tooltip(pane.content, { x: columnX, y: rowY, width: innerWidth, height: rowHeight,
-              text: `${formatDateTime(finding.at, locale, { seconds: true })} · ${finding.kind} · ${finding.severity}\n${finding.summary}` });
+              text: `${formatDateTime(finding.at, locale, { seconds: true })} · ${finding.kind} · ${finding.severity}\n${finding.summary}\n${[finding.runId, actors[index]].filter(Boolean).join(' · ')}` });
             if (finding.runId) {
               ctx.button(pane.content, `sentinel.run.${finding.runId}`, 'button', '', columnX, rowY,
                 Math.max(0, innerWidth), rowHeight, false, snapshot.onActivate).alpha = 0.001;
@@ -444,7 +479,7 @@ export function drawSentinel(
           const { finding } = fact;
           if (pane.visible(rowY, rowY + rowHeight)) {
             drawJournalRow(ctx, pane.content, finding, {
-              x: columnX, y: rowY, innerWidth, compact,
+              x: columnX + 4, y: rowY, innerWidth: innerWidth - 8, compact,
               relative: { t, locale },
               extra: [fact.ruleId, fact.corpus, finding.runId ?? ''].filter(Boolean).join(' · '),
             });

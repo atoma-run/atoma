@@ -15,7 +15,7 @@ import { GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
 import { fmtTokenCount, runDuration, runCost } from '../../../client/run-utils.js';
 import { timestampTooltip } from '../relative-time.js';
 import { createScrollPane } from '../scroll-pane.js';
-import { drawViewFrame, viewFrame, VIEW_FRAME_CONTENT_TOP, VIEW_FRAME_PAD, VIEW_FRAME_PANE_AIR, VIEW_FRAME_TITLE_SIZE, VIEW_FRAME_TITLE_Y } from '../view-frame.js';
+import { drawViewFrame, fitViewFrameSubtitle, viewFrame, VIEW_FRAME_CONTENT_TOP, VIEW_FRAME_PAD, VIEW_FRAME_PANE_AIR, VIEW_FRAME_TITLE_SIZE, VIEW_FRAME_TITLE_Y } from '../view-frame.js';
 import { drawResultPanel } from './result.js';
 import { latestDeliveredResult } from '../../run-result.js';
 import { drawPreviewControl } from '../preview-control.js';
@@ -44,9 +44,16 @@ const ROW_HEIGHT = 58;
  * centred label — the two lines nearly touched, and the frame read as
  * cramped at any width (2026-08-24 review of the live Projects screen).
  */
-const PROJECT_BUTTON_HEIGHT = 46;
-const COMPACT_ROW_HEIGHT = ROW_HEIGHT;
-const COMPACT_PROJECT_PANEL_WIDTH = 400;
+const ROW_GAP = 12;
+/**
+ * A narrow panel cannot seat the repository beside the name: all three were
+ * ellipsised to a few letters. The compact row gives name and metadata the
+ * full width and appends the repository as a third line.
+ */
+const COMPACT_ROW_HEIGHT = 98;
+const COMPACT_PROJECT_PANEL_WIDTH = 860;
+/** The repository line's offset in a compact row, below the metadata. */
+const COMPACT_PROJECT_INFO_Y = 38;
 /**
  * A run card is TWO LINES (owner, 2026-10-25): the title, then the verdict in
  * its colour followed by the muted facts (age, duration, tokens, calls), with
@@ -82,8 +89,10 @@ const PROJECT_INFO_SEPARATOR_BEFORE_GAP = 6;
 /** Compensates for the repository mesh's transparent left inset. */
 const PROJECT_INFO_SEPARATOR_AFTER_GAP = 0;
 const PROJECT_INFO_CENTER_Y = 2 + REPOSITORY_ICON_SIZE / 2;
-const PROJECT_NAME_Y = 7;
-const PROJECT_METADATA_Y = 23;
+const PROJECT_NAME_Y = 5;
+const PROJECT_METADATA_Y = 25;
+/** The name is the row's identifier: larger and brighter than its metadata. */
+const PROJECT_NAME_STYLE = { size: 14, color: GPU_COLORS.text } as const;
 
 const PROJECT_CREATED_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium' };
 
@@ -462,8 +471,9 @@ function repositoryInfo(ctx: Pick<RendererCtx, 'measureText'>, snapshot: GpuRend
   });
   const destinationPath =
     `${project.repositoryTarget.owner}/${project.repositoryTarget.name}`;
-  const destinationText = project.repositoryUrl ?? destinationPath;
-  const destinationTextSize = project.repositoryUrl ? 9 : 10;
+  // The mark beside it already says GitHub; the link keeps the full URL.
+  const destinationText = project.repositoryFullName ?? destinationPath;
+  const destinationTextSize = 10;
   const destinationTextNaturalWidth = ctx.measureText(destinationText, {
     size: destinationTextSize,
   });
@@ -550,7 +560,7 @@ function drawRepositoryInfo(ctx: RendererCtx, snapshot: GpuRenderSnapshot, proje
     const repositoryLink = ctx.linkRegion(
       rowParent,
       `project.repository.${project.projectId}`,
-      destinationText,
+      project.repositoryUrl,
       infoCursor,
       y + 2,
       repositoryGroupWidth,
@@ -569,12 +579,16 @@ function drawRepositoryInfo(ctx: RendererCtx, snapshot: GpuRenderSnapshot, proje
       REPOSITORY_ICON_OFFSET_X + REPOSITORY_ICON_SIZE + REPOSITORY_ICON_GAP,
       REPOSITORY_ICON_SIZE / 2,
       {
-        size: 9,
+        size: 10,
         color: GPU_COLORS.primary,
         width: destinationTextWidth,
         singleLine: true,
       }
     ).anchor.set(0, 0.5);
+    // Bubbles are never hit-tested, so this cannot take the link's tap.
+    if (repositoryGroupWidth > 0) ctx.tooltip(rowParent, {
+      x: infoCursor, y: y + 2, width: repositoryGroupWidth, height: REPOSITORY_ICON_SIZE, text: project.repositoryUrl,
+    });
   } else {
     ctx.text(
       rowParent,
@@ -628,25 +642,45 @@ export function drawProjects(
   // Selection changes the SUBJECT of the screen. Once one project is open,
   // its name is the title; the collection count and “viewing …” subtitle no
   // longer describe the job in front of the viewer.
-  drawViewFrame(ctx, frame, selectedProject ? '' : snapshot.t('nav.projects'),
-    selectedProject ? undefined : `${snapshot.t('projects.summary', { count: projects.length })} · ${snapshot.t('projects.activityOrder')}`);
+  const projectsTitle = selectedProject ? '' : snapshot.t('nav.projects');
+  // A narrow title line drops the sort order, then the scope, before it would cut a word.
+  const summary = snapshot.t('projects.summary', { count: projects.length });
+  drawViewFrame(ctx, frame, projectsTitle,
+    selectedProject ? undefined : fitViewFrameSubtitle(ctx, frame, projectsTitle, [
+      `${summary} · ${snapshot.t('projects.activityOrder')}`, summary,
+      snapshot.t('projects.summaryShort', { count: projects.length }),
+    ]));
   if (selectedProject) {
     const titleY = frame.y + VIEW_FRAME_TITLE_Y;
     const linkStyle = { size: VIEW_FRAME_TITLE_SIZE, weight: '700', color: GPU_COLORS.primary } as const;
     const titleStyle = { size: VIEW_FRAME_TITLE_SIZE, weight: '700' } as const;
     const allProjects = snapshot.t('projects.all');
-    const linkLabel = ctx.fitText(allProjects, Math.max(0, frame.innerWidth * 0.4), linkStyle);
-    const linkWidth = ctx.measureText(linkLabel, linkStyle);
     const separatorWidth = CHEVRON_SPACE;
-    const linkText = ctx.text(ctx.root, linkLabel, frame.innerX, titleY, { ...linkStyle, singleLine: true });
-    ctx.linkRegion(ctx.root, 'project.all', allProjects, frame.innerX, titleY - 4,
-      linkWidth, 28, snapshot.onActivate);
-    drawChevron(ctx.root, frame.innerX + linkWidth + (separatorWidth - CHEVRON_SIZE) / 2,
-      titleY + (linkText.height - CHEVRON_SIZE) / 2, GPU_COLORS.text, 'right');
-    const nameX = frame.innerX + linkWidth + separatorWidth;
+    const fullLinkWidth = Math.ceil(ctx.measureText(allProjects, linkStyle));
+    // The project name is the page title: where the frame cannot hold the
+    // whole link beside it, the link folds to a back chevron (never a clipped
+    // label) and the name takes the row.
+    const linkFits = fullLinkWidth + separatorWidth + Math.ceil(ctx.measureText(selectedProject.name, titleStyle)) <= frame.innerWidth;
+    let nameX: number;
+    if (linkFits) {
+      const linkText = ctx.text(ctx.root, allProjects, frame.innerX, titleY, { ...linkStyle, singleLine: true });
+      ctx.linkRegion(ctx.root, 'project.all', allProjects, frame.innerX, titleY - 4,
+        fullLinkWidth, 28, snapshot.onActivate);
+      drawChevron(ctx.root, frame.innerX + fullLinkWidth + (separatorWidth - CHEVRON_SIZE) / 2,
+        titleY + (linkText.height - CHEVRON_SIZE) / 2, GPU_COLORS.text, 'right');
+      nameX = frame.innerX + fullLinkWidth + separatorWidth;
+    } else {
+      const backSize = 28;
+      ctx.linkRegion(ctx.root, 'project.all', allProjects, frame.innerX, titleY - 4, backSize, backSize, snapshot.onActivate);
+      ctx.tooltip(ctx.root, { x: frame.innerX, y: titleY - 4, width: backSize, height: backSize, text: allProjects });
+      nameX = frame.innerX + backSize + 4;
+    }
     const name = ctx.fitText(selectedProject.name,
       Math.max(0, frame.innerX + frame.innerWidth - nameX), titleStyle);
-    ctx.text(ctx.root, name, nameX, titleY, { ...titleStyle, singleLine: true });
+    const nameText = ctx.text(ctx.root, name, nameX, titleY, { ...titleStyle, singleLine: true });
+    // Centred on the title's own line, as the separator chevron is.
+    if (!linkFits) drawChevron(ctx.root, frame.innerX + (28 - CHEVRON_SIZE) / 2,
+      titleY + (nameText.height - CHEVRON_SIZE) / 2, GPU_COLORS.primary, 'left');
 
   }
 
@@ -834,7 +868,8 @@ export function drawProjects(
     const rowLabel = project.name.replace(/\s+/g, ' ');
     // On a list row the project name keeps a useful left-hand column. In
     // detail the repository sequence uses the space after the section tabs.
-    const nameReserve = selected
+    const compact = compactRunRows && !selected;
+    const nameReserve = selected || compact
       ? 0
       : Math.min(280, Math.max(140, innerWidth * 0.22));
     const infoMaxWidth = Math.max(
@@ -843,12 +878,12 @@ export function drawProjects(
     );
     const info = repositoryInfo(ctx, snapshot, project, infoMaxWidth);
     const { infoWidth } = info;
-    const infoX = selected
+    const infoX = selected || compact
       ? rowColumnX + BUTTON_LABEL_INSET
       : rowColumnX + innerWidth - PROJECTS_ROW_PAD - infoWidth;
     const nameLabelWidth = Math.max(
       0,
-      infoX - rowColumnX - BUTTON_LABEL_INSET * 2 - PROJECT_INFO_GAP
+      compact ? innerWidth - BUTTON_LABEL_INSET * 2 : infoX - rowColumnX - BUTTON_LABEL_INSET * 2 - PROJECT_INFO_GAP
     );
 
     if (!selected) {
@@ -860,14 +895,18 @@ export function drawProjects(
         rowColumnX,
         y,
         innerWidth,
-        PROJECT_BUTTON_HEIGHT,
+        projectRowHeight(compactRunRows, false) - ROW_GAP,
         false,
         snapshot.onActivate,
         GPU_COLORS.primary,
         false,
         false,
         nameLabelWidth,
-        PROJECT_NAME_Y
+        PROJECT_NAME_Y,
+        undefined,
+        false,
+        undefined,
+        PROJECT_NAME_STYLE
       );
       const runCount = project.runCount ?? runsByProject[project.projectId]?.length;
       const lastRunAt = project.lastRunAt ?? runsByProject[project.projectId]?.[0]?.createdAt;
@@ -909,7 +948,7 @@ export function drawProjects(
         });
       }
     }
-    if (!selected) drawRepositoryInfo(ctx, snapshot, project, rowParent, infoX, y, info);
+    if (!selected) drawRepositoryInfo(ctx, snapshot, project, rowParent, infoX, y + (compact ? COMPACT_PROJECT_INFO_Y : 0), info);
     cursor += projectRowHeight(compactRunRows, selected);
 
     const runs = expandedRunList[index] ?? [];
@@ -1009,6 +1048,8 @@ export function drawProjects(
           ctx.tooltip(pane.content, { x: textX + row.x, y, width: row.width, height: 18, text: factsTooltip });
         });
         const extraY = cursor + card.baseHeight - 4;
+        let errorLine: string | null = null;
+        let partialGuidance: string | null = null;
         if (run.publication?.status === 'published' && run.publication.pullRequestUrl) {
           ctx.text(pane.content, snapshot.t('projects.pullRequest'), textX, extraY,
             { size: 9, color: GPU_COLORS.primary, width: textWidth, singleLine: true });
@@ -1020,13 +1061,19 @@ export function drawProjects(
             { size: 11, color: GPU_COLORS.muted, width: textWidth, singleLine: true });
           ctx.tooltip(pane.content, { x: textX, y: extraY, width: textWidth, height: 20, text: waiting });
         } else if (showsPartialGuidance(run, newest)) {
-          ctx.text(pane.content, snapshot.t(run.rerunOf ? 'projects.runPartial.rerun'
-            : project.repositoryTarget.source ? 'projects.runPartial.imported' : 'projects.runPartial.continue'),
-            textX, extraY, { size: 9, color: GPU_COLORS.warning, width: textWidth, singleLine: true });
+          partialGuidance = snapshot.t(run.rerunOf ? 'projects.runPartial.rerun'
+            : project.repositoryTarget.source ? 'projects.runPartial.imported' : 'projects.runPartial.continue');
+          ctx.text(pane.content, partialGuidance, textX, extraY,
+            { size: 9, color: GPU_COLORS.warning, width: textWidth, singleLine: true });
         } else if (run.error && run.status !== 'partial' && !run.githubAccess) {
-          ctx.text(pane.content, run.error.replace(/\s+/g, ' '), textX, extraY,
+          errorLine = run.error.replace(/\s+/g, ' ');
+          ctx.text(pane.content, errorLine, textX, extraY,
             { size: 9, color: GPU_COLORS.error, width: textWidth, singleLine: true });
         }
+        // One clipped line of long copy: its own bubble keeps the whole text
+        // reachable. Declared after the card, so it is the topmost region.
+        const extraLine = errorLine ?? partialGuidance;
+        if (extraLine) ctx.tooltip(pane.content, { x: textX, y: extraY, width: textWidth, height: 18, text: extraLine });
         if (run.traceId) {
           // Drawn after the card, so it is the topmost target where they overlap.
           ctx.button(pane.content, `result.open.${run.traceId}`, 'button', resultLabel,
@@ -1055,12 +1102,17 @@ export function drawProjects(
           ctx.text(pane.content, copy, textX, actionY,
             { size: 11, color: GPU_COLORS.muted, width: textWidth, singleLine: true });
           ctx.tooltip(pane.content, { x: textX, y: actionY, width: textWidth, height: 18, text: copy });
-          ctx.text(pane.content, access.fullName, textX, actionY + 22,
+          const instructions = snapshot.t('projects.githubAccess.instructions', { repository: access.fullName });
+          // The whole instruction on one line where the card holds it; the
+          // repository then the short reminder otherwise. Never a clipped sentence.
+          const wholeInstruction = Math.ceil(ctx.measureText(instructions, { size: 11 })) <= textWidth;
+          ctx.text(pane.content, wholeInstruction ? instructions : access.fullName, textX, actionY + 22,
             { size: 11, color: GPU_COLORS.text, width: textWidth, singleLine: true });
-          ctx.tooltip(pane.content, { x: textX, y: actionY + 22, width: textWidth, height: 18,
-            text: snapshot.t('projects.githubAccess.instructions', { repository: access.fullName }) });
-          ctx.text(pane.content, snapshot.t('projects.githubAccess.selection'), textX, actionY + 42,
-            { size: 11, color: GPU_COLORS.muted, width: textWidth, singleLine: true });
+          ctx.tooltip(pane.content, { x: textX, y: actionY + 22, width: textWidth, height: 18, text: instructions });
+          if (!wholeInstruction) {
+            ctx.text(pane.content, snapshot.t('projects.githubAccess.selection'), textX, actionY + 42,
+              { size: 11, color: GPU_COLORS.muted, width: textWidth, singleLine: true });
+          }
           ctx.button(pane.content, `project.githubAuthorize.${run.projectRunId}`, 'button', snapshot.t('projects.githubAccess.authorize'),
             textX, actionY + 66, textWidth, 40, false, snapshot.onActivate);
           ctx.button(pane.content, `project.githubContinue.${run.projectRunId}`, 'button',

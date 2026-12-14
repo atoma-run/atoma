@@ -4,7 +4,9 @@ import { workspaceChildren, workspaceParent, workspacePreviewPath, workspaceSpli
 import { createScrollPane } from '../scroll-pane.js';
 import { drawViewFrame, viewFrame, VIEW_FRAME_PAD } from '../view-frame.js';
 import { formatDateTime } from '../../../client/date-format.js';
+import { formatFileSize } from '../../../client/run-utils.js';
 import { drawSectionLoading, revealSection } from '../loading-notice.js';
+import { projectRunNumber } from '../../project-run-number.js';
 
 /**
  * Height of the docked reader's box below `top`: the column's content box
@@ -41,9 +43,22 @@ export function drawWorkspace(ctx: RendererCtx, snapshot: GpuRenderSnapshot, wid
       Math.min(180, contentWidth), 32, false, snapshot.onActivate);
     top += 44;
   }
-  const identity = data?.index ? `${data.index.runId.slice(0, 8)} · ${formatDateTime(data.index.createdAt, snapshot.state.locale)} · ${t(`projects.runStatus.${data.index.status}`)}` : '';
+  // Lead with the run as the project's other screens name it (its number and
+  // title); the bare id only when the run is not in the list on screen.
+  const captionStyle = { size: 11, color: GPU_COLORS.muted } as const;
+  let identity = '';
+  if (data?.index) {
+    const runs = snapshot.data.projectRuns?.[snapshot.state.selectedProjectId ?? ''] ?? [];
+    const run = runs.find(candidate => candidate.projectRunId === data.index!.runId || candidate.traceId === data.index!.runId);
+    const number = run ? projectRunNumber(runs, run.projectRunId) : null;
+    const facts = `${formatDateTime(data.index.createdAt, snapshot.state.locale)} · ${t(`projects.runStatus.${data.index.status}`)}`;
+    if (run && number !== null) {
+      const title = (run.title ?? run.goal).replace(/\s+/g, ' ');
+      identity = `${ctx.fitText(`${t('runs.number', { number })} · ${title}`, contentWidth, captionStyle)}\n${facts}`;
+    } else identity = `${data.index.runId.slice(0, 8)} · ${facts}`;
+  }
   const caption = ctx.text(ctx.root, identity + '\n' + t('workspace.snapshot'), left, top,
-    { size: 11, color: GPU_COLORS.muted, width: contentWidth });
+    { ...captionStyle, width: contentWidth });
   top += caption.height + 14;
   if (path) {
     ctx.button(ctx.root, 'workspace.path.' + workspaceParent(path), 'button', t('workspace.parent'),
@@ -71,7 +86,7 @@ export function drawWorkspace(ctx: RendererCtx, snapshot: GpuRenderSnapshot, wid
     if (!children.length) message('workspace.empty');
     children.forEach((entry, i) => {
       if (pane.visible(i * 40, i * 40 + 34)) ctx.button(pane.content, 'workspace.path.' + entry.path, 'button',
-        entry.directory ? entry.name + '/' : `${entry.name} · ${entry.size.toLocaleString(snapshot.state.locale)} B`,
+        entry.directory ? entry.name + '/' : `${entry.name} · ${formatFileSize(entry.size, snapshot.state.locale)}`,
         0, i * 40, pane.width - 16, 34, !entry.directory && entry.path === previewPath, snapshot.onActivate,
         entry.directory ? GPU_COLORS.primary : GPU_COLORS.text,
         false, false, undefined, undefined, undefined, false, entry.directory ? 'folder' : 'file');

@@ -253,7 +253,8 @@ export function drawLedger(
   const hint = ctx.text(pane.content, snapshot.t('admin.ledgerHint'), columnX, cursor, {
     size: 14,
     color: GPU_COLORS.muted,
-    width: innerWidth,
+    // A readable measure: at full frame width a line ran to ~185 characters.
+    width: Math.min(innerWidth, 720),
   });
   cursor += Math.max(14, hint.height) + 12;
 
@@ -290,7 +291,8 @@ export function drawLedger(
   );
   const rowX = columnX + 8;
   const rowRight = columnX + innerWidth - 8;
-  const stampWidth = Math.min(innerWidth * 0.3, Math.max(0, ...ledger.map(entry =>
+  // Compact: only the stamp and the kind share line 1, so the date gets room.
+  const stampWidth = Math.min(innerWidth * (compact ? 0.5 : 0.3), Math.max(0, ...ledger.map(entry =>
     ctx.measureText(ctx.relativeTime(entry.at, snapshot.t, snapshot.state.locale) || truncate(entry.at, 19), { size: 13 }))));
   const kindWidth = Math.min(innerWidth * 0.3, Math.max(0, ...ledger.map(entry => ctx.measureText(ledgerKind(entry, snapshot.t), { size: 13, mono: true }))));
   const kindX = rowX + stampWidth + 14;

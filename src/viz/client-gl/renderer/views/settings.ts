@@ -106,8 +106,9 @@ export function drawSettings(
         ? snapshot.t('settings.displayNameOwn')
         : snapshot.t('settings.displayNameProvider'),
       frame.innerX + ORB_SIZE + 18,
-      SETTINGS_ORB.y + 18,
-      { size: 11, color: GPU_COLORS.muted, width: Math.max(120, frame.innerWidth - ORB_SIZE - 30) }
+      // Two 13px lines (narrow widths wrap) stay within the orb's height.
+      SETTINGS_ORB.y + 10,
+      { size: 13, color: GPU_COLORS.muted, width: Math.max(120, frame.innerWidth - ORB_SIZE - 30) }
     );
   }
 

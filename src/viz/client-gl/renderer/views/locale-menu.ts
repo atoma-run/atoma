@@ -52,13 +52,60 @@ export function anchoredMenuPosition(
   };
 }
 
+/**
+ * A menu's width: its natural one, or the room left beside a rail anchor it
+ * opens right of. Sized from the viewport alone, a panel nearly as wide as a
+ * narrow viewport was clamped back over the rail, under the crystal and the
+ * orb. Below `floor` the clamp still wins: a menu must stay readable.
+ */
+export function anchoredMenuWidth(
+  viewportWidth: number,
+  anchor: LocaleMenuAnchor,
+  panelWidth: number,
+  floor: number
+): number {
+  const opensRight = anchor.x + anchor.width / 2 < viewportWidth / 2;
+  const room = opensRight
+    ? viewportWidth - EDGE - (anchor.x + anchor.width + ANCHOR_GAP)
+    : viewportWidth - EDGE * 2;
+  return Math.min(panelWidth, Math.max(floor, room));
+}
+
+/**
+ * The frame of a chrome menu: `panel()` at elevation 2 over an OPAQUE backing
+ * of the same fill. The panel alone is translucent, which suits a column over
+ * the far field and lets a row's text ghost through a menu laid over it.
+ */
+export function drawMenuPanel(
+  ctx: Pick<RendererCtx, 'root' | 'panel'>,
+  layout: LocaleMenuLayout,
+  fill: number
+): void {
+  const backing = new Graphics();
+  backing.roundRect(layout.x, layout.y, layout.width, layout.height, GPU_LAYOUT.radius);
+  backing.fill({ color: fill, alpha: 1 });
+  backing.eventMode = 'none';
+  ctx.root.addChild(backing);
+  ctx.panel(
+    ctx.root,
+    layout.x,
+    layout.y,
+    layout.width,
+    layout.height,
+    fill,
+    GPU_COLORS.primary,
+    GPU_LAYOUT.radius,
+    2
+  );
+}
+
 /** Anchor beside a rail control, opening away from the nearest viewport edge. */
 export function localeMenuLayout(
   viewportWidth: number,
   viewportHeight: number,
   anchor: LocaleMenuAnchor
 ): LocaleMenuLayout {
-  const width = Math.min(PANEL_WIDTH, Math.max(180, viewportWidth - EDGE * 2));
+  const width = anchoredMenuWidth(viewportWidth, anchor, PANEL_WIDTH, 180);
   const height = SUPPORTED_LOCALES.length * ITEM_HEIGHT +
     Math.max(0, SUPPORTED_LOCALES.length - 1) * ITEM_GAP +
     PANEL_PAD * 2;
@@ -88,17 +135,7 @@ export function drawLocaleMenu(
   scrim.on('pointertap', () => snapshot.onActivate('locale.menu.close'));
   ctx.root.addChild(scrim);
 
-  ctx.panel(
-    ctx.root,
-    layout.x,
-    layout.y,
-    layout.width,
-    layout.height,
-    GPU_COLORS.panel,
-    GPU_COLORS.primary,
-    GPU_LAYOUT.radius,
-    2
-  );
+  drawMenuPanel(ctx, layout, GPU_COLORS.panel);
 
   for (const [index, locale] of SUPPORTED_LOCALES.entries()) {
     ctx.button(

@@ -166,7 +166,7 @@ export function McpAccessPanel({
           <AtomaLoader leaving={reveal === 'leaving'} label={t('settings.mcpAddressLoading')} />
         ) : mcpUrl ? (
           <div className={`gpu-subscription-code-row${revealClass(reveal)}`}>
-            <code data-testid="mcp-url">{mcpUrl}</code>
+            <code className="gpu-mcp-command" data-testid="mcp-url">{mcpUrl}</code>
             <button type="button" disabled={busy} onClick={() => void onCopy(mcpUrl)}><ButtonIcon kind="copy" />
               {t('settings.mcpCopy')}
             </button>

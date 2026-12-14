@@ -473,14 +473,28 @@ function scalarField(
           : 'text',
     };
   }
+  if (typeof value === 'number' || typeof value === 'bigint') {
+    // An event's `ts` is epoch milliseconds: the card beside it already says
+    // the same instant as a clock, so the pane must not print thirteen digits.
+    const instant = key === 'ts' && typeof value === 'number' && Number.isFinite(value) && locale
+      ? formatDateTime(value, locale, { seconds: true })
+      : undefined;
+    // Plain numbers read as their text neighbours do. Cyan is the link and
+    // eyebrow colour, and a value in it looked clickable.
+    return {
+      kind: 'field',
+      key,
+      label: structuredDetailLabel(key, t),
+      value: instant ?? `${value}`,
+      tone: 'neutral',
+      presentation: 'text',
+    };
+  }
   return {
     kind: 'field',
     key,
     label: structuredDetailLabel(key, t),
-    value:
-      typeof value === 'number' || typeof value === 'bigint'
-        ? `${value}`
-        : JSON.stringify(value) ?? t('detail.value.none'),
+    value: JSON.stringify(value) ?? t('detail.value.none'),
     tone: 'info',
     presentation: 'code',
   };

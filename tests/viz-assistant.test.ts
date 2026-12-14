@@ -425,7 +425,7 @@ it('shows run status, opens the existing run view and separates conversation cos
   data.conversation.outputTokens = 240;
   const { props } = panel(data);
   expect(await screen.findByRole('article', { name: 'Result of the work' })).toHaveTextContent('$0.52');
-  const usage = screen.getByText(/Usage estimate:/);
+  const usage = screen.getByText(/^Conversation: ~/);
   expect(usage).toHaveTextContent('$0.0012');
   expect(usage).toHaveAttribute('title', translate('en', 'assistant.cost', { cost: '0.0012' }));
   expect(usage).toHaveAttribute('aria-label', translate('en', 'assistant.cost', { cost: '0.0012' }));
@@ -486,10 +486,10 @@ it('replaces live status with the completion card when the polling result change
   vi.spyOn(api, 'runReview').mockResolvedValue(deliveryReview());
   const data = deliveredView(); data.run!.status = 'running';
   const { client } = panel(data);
-  expect(await screen.findByText(/Run: running/)).toBeVisible();
+  expect(await screen.findByText(/Status: running/)).toBeVisible();
   await act(async () => { client.setQueryData(['viz', 'assistant', 'alice:org-a', null], deliveredView()); });
   expect(await screen.findByRole('button', { name: 'Accept this result' })).toBeVisible();
-  expect(screen.queryByText(/Run: running/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Status: running/)).not.toBeInTheDocument();
 });
 
 it('offers acceptance without GitHub for text-only results and refuses unavailable review evidence', async () => {
@@ -599,7 +599,7 @@ it('keeps a conversation without messages at its natural height while a run show
   vi.spyOn(api, 'runReview').mockResolvedValue(deliveryReview());
   const data = deliveredView(); data.conversation.lastRun = null; data.run!.status = 'running';
   const { client } = panel(data);
-  expect(await screen.findByText(/Run: running/)).toBeVisible();
+  expect(await screen.findByText(/Status: running/)).toBeVisible();
   expect(screen.getByRole('log')).toHaveClass('gpu-assistant-log--empty');
   expect(useGpuStore.getState().projectAssistantCompact).toBe(true);
   await act(async () => { client.setQueryData(['viz', 'assistant', 'alice:org-a', null], { ...data, run: { ...data.run!, status: 'delivered' } }); });

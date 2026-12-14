@@ -28,7 +28,7 @@ const ASIDE_MAX_WIDTH = 400;
 const PAD = 16;
 const ROW = 18;
 const SECTION_GAP = 14;
-const HEADING_HEIGHT = 20;
+const HEADING_HEIGHT = 22;
 const LEGEND_ROW = 22;
 const LEGEND_SUB_ROW = 18;
 const RIM_WIDTH = 3;
@@ -210,10 +210,24 @@ function drawBody(ctx: RendererCtx, snapshot: GpuRenderSnapshot, parent: Contain
   let cursor = y;
   const heading = (copy: string) => {
     if (cursor > y) cursor += SECTION_GAP;
-    ctx.text(parent, copy, x, cursor, { size: 10, weight: '700', color: GPU_COLORS.muted, width, singleLine: true });
+    // Text colour and a size above the rows: a heading must not read as one more muted label.
+    ctx.text(parent, copy, x, cursor, { size: 13, weight: '700', color: GPU_COLORS.text, width, singleLine: true });
     cursor += HEADING_HEIGHT;
   };
-  const labelWidth = Math.min(132, Math.round(width * 0.42));
+  const counts = overview.statusCounts;
+  const ended = counts.delivered + counts.partial + counts.failed + counts.cancelled;
+  // The label column is measured from the rows this draw carries, floored,
+  // and ceilinged as a share of the card so a long locale leaves the values room.
+  const rowLabels = [
+    'created', 'runCount',
+    ...(project.status === 'archived' ? ['state'] : []),
+    ...(overview.runCount > 0 ? [
+      'outcomes', ...(ended > 0 ? ['deliveryRate'] : []), 'published', 'firstRun', 'lastRun', 'runTime',
+      'llmCost', 'tokens', 'llmCalls', 'jevCalls',
+    ] : []),
+  ].map(key => t(`projects.overview.${key}`));
+  const labelWidth = Math.min(Math.round(width * 0.5),
+    Math.max(72, ...rowLabels.map(label => Math.ceil(ctx.measureText(label, { size: 11 })) + 12)));
   const row = (label: string, value: string, tooltip?: string | null, color: number = GPU_COLORS.text) => {
     ctx.text(parent, label, x, cursor, { size: 11, color: GPU_COLORS.muted, width: labelWidth - 8, singleLine: true });
     ctx.text(parent, value, x + labelWidth, cursor, { size: 11, color, width: width - labelWidth, singleLine: true });
@@ -239,12 +253,21 @@ function drawBody(ctx: RendererCtx, snapshot: GpuRenderSnapshot, parent: Contain
   row(t('projects.overview.runCount'), whole(overview.runCount, locale) + (overview.reruns
     ? ` (${t('projects.overview.reruns', { count: overview.reruns })})` : ''));
   if (overview.runCount > 0) {
-    const counts = overview.statusCounts;
     const outcomes = (['delivered', 'partial', 'failed', 'cancelled', 'running', 'queued'] as const)
       .filter(status => counts[status] > 0)
       .map(status => `${counts[status]} ${t(`projects.runStatus.${status}`)}`);
-    row(t('projects.overview.outcomes'), outcomes.join(' · '), outcomes.join('\n'));
-    const ended = counts.delivered + counts.partial + counts.failed + counts.cancelled;
+    if (Math.ceil(ctx.measureText(outcomes.join(' · '), { size: 11 })) <= width - labelWidth) {
+      row(t('projects.overview.outcomes'), outcomes.join(' · '), outcomes.join('\n'));
+    } else {
+      // Too long for one row: one outcome per line, so none is read only in the bubble.
+      ctx.text(parent, t('projects.overview.outcomes'), x, cursor,
+        { size: 11, color: GPU_COLORS.muted, width: labelWidth - 8, singleLine: true });
+      tip({ x, y: cursor, width, height: outcomes.length * ROW - 2, text: outcomes.join('\n') });
+      for (const outcome of outcomes) {
+        ctx.text(parent, outcome, x + labelWidth, cursor, { size: 11, width: width - labelWidth, singleLine: true });
+        cursor += ROW;
+      }
+    }
     if (ended > 0) {
       row(t('projects.overview.deliveryRate'), percent(counts.delivered / ended, locale),
         t('projects.overview.deliveryRateHint', { delivered: counts.delivered, ended }));

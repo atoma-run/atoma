@@ -125,7 +125,7 @@ export function FilePreview({ target, t, locale, onClose, docked }: {
   const plane = <section className="gpu-preview-plane" role={docked ? 'region' : 'dialog'} aria-modal={docked ? undefined : true}
     aria-label={t('workspace.preview')} onKeyDown={docked ? event => { if (event.key === 'Escape') onClose(); } : undefined}>
       <header className="gpu-preview-chrome">
-        <div className="gpu-preview-identity"><strong>{target.path}</strong><span>{t('workspace.snapshot')}</span></div>
+        <div className="gpu-preview-identity"><strong>{target.path}</strong>{/* Docked, the list caption beside it already says it. */}{docked ? null : <span>{t('workspace.snapshot')}</span>}</div>
         <div className="gpu-preview-actions">
           {download && <a href={download} download={target.path.split('/').pop()}>{t('workspace.download')}</a>}
           <button type="button" ref={close} onClick={onClose}><ButtonIcon kind="back" />{t('workspace.close')}</button>

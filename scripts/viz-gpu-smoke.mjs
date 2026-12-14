@@ -1251,8 +1251,10 @@ try {
       focusRailChrome.mark.y >= focusRailChrome.firstNav.y ||
       focusRailChrome.locale.centre.y <= focusRailChrome.lastNav.y ||
       focusRailChrome.fps.centre.y <= focusRailChrome.locale.centre.y ||
-      focusRailChrome.fps.centre.y > focusRailChrome.viewportHeight ||
-      focusRailChrome.fps.height > 12 ||
+      // The readout is drawn at the 12px text floor (its line box is about
+      // 16px on screen); it must stay one line and end inside the viewport.
+      focusRailChrome.fps.centre.y + focusRailChrome.fps.height / 2 > focusRailChrome.viewportHeight ||
+      focusRailChrome.fps.height > 18 ||
       (focusRailChrome.profile !== null && !focusRailChrome.profile.visible)
     ) {
       throw new Error(`focused rail chrome is misplaced: ${JSON.stringify(focusRailChrome)}`);
@@ -2120,6 +2122,10 @@ try {
           Math.min(...roles.map(target => target.y)) >= Math.max(...kinds.map(target => target.y + target.height));
       });
       assert.ok(stacked, 'anchor fixture must place the role filters below the kind filters');
+      // The filter panel is still sliding open here (`initial.offset` is the
+      // proof): its chips are drawn displaced from their recorded targets, so
+      // a click sent now lands beside the chip. Observe the panel at rest.
+      await anchorPage.waitForFunction(() => globalThis.__ATOMA_GPU__.collapseOffset() === 0, { timeout: READY_TIMEOUT_MS });
       // Hide the role row (kind: tool), let the exit settle and re-render.
       await clickTarget('run.filter.kind.tool');
       await anchorPage.evaluate(() => new Promise((resolve) => setTimeout(resolve, 900)));
@@ -2650,10 +2656,13 @@ try {
           const handle = globalThis.__ATOMA_GPU__;
           const row = handle?.hitTargets().find((entry) => entry.id === targetId);
           if (!row || !handle.projectRendererPoint) return null;
+          // A project row is opened by its NAME line: stacked on a narrow
+          // panel, its centre is the repository link's own line.
+          const rowY = targetId.startsWith('project.select.') ? Math.min(row.height / 2, 14) : row.height / 2;
           for (const fraction of [0.5, 0.7, 0.85, 0.95]) {
             const projected = handle.projectRendererPoint(
               row.x + row.width * fraction,
-              row.y + row.height / 2
+              row.y + rowY
             );
             if (
               projected.x < 1 || projected.x > window.innerWidth - 1 ||

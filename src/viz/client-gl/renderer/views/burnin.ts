@@ -26,6 +26,11 @@ const PAGE_SIZE = 50;
  */
 const PAGER_RESERVE = 40;
 
+/** The table's column-heading row. Rows, the page size and the scroll max all count it. */
+const TABLE_HEADER_HEIGHT = 22;
+
+const TOOLTIP_FILL = { color: 0x080e19, alpha: 0.96 };
+
 function drawBurninChart(
   ctx: RendererCtx,
   snapshot: GpuRenderSnapshot,
@@ -146,9 +151,13 @@ function drawBurninChart(
 
   const tooltip = new Container();
   const tooltipBg = new Graphics();
-  tooltipBg.roundRect(0, 0, 210, 54, 7);
-  tooltipBg.fill({ color: 0x080e19, alpha: 0.96 });
-  tooltipBg.stroke({ color: GPU_COLORS.primary, width: 1.1, alpha: 0.9 });
+  // Redrawn to the measured text on every hover: a fixed box let the second
+  // line run past its right edge onto the chart.
+  const drawTooltipBox = (boxWidth: number) => {
+    tooltipBg.clear().roundRect(0, 0, boxWidth, 54, 7).fill(TOOLTIP_FILL)
+      .stroke({ color: GPU_COLORS.primary, width: 1.1, alpha: 0.9 });
+  };
+  drawTooltipBox(210);
   tooltip.addChild(tooltipBg);
   const tooltipTitle = ctx.text(tooltip, '', 10, 7, {
     size: 10,
@@ -212,8 +221,10 @@ function drawBurninChart(
     tooltipMeta.text =
       `${nearest.row.family} · ${fmtCost(nearest.row.costUsd)} · ` +
       `${runDuration(nearest.row.durationS == null ? undefined : nearest.row.durationS * 1000, snapshot.t)} · ${nearest.row.outcome}`;
+    const boxWidth = Math.max(tooltipTitle.width, tooltipMeta.width) + 20;
+    drawTooltipBox(boxWidth);
     tooltip.position.set(
-      Math.max(8, Math.min(width - 218, nearest.x + 12)),
+      Math.max(8, Math.min(width - boxWidth - 8, nearest.x + 12)),
       Math.max(8, Math.min(height - 62, nearest.y - 62))
     );
     tooltip.alpha = 1;
@@ -434,13 +445,26 @@ export function drawBurnin(
   const tableY = chartY + chartHeight + 10;
   const availableRows = Math.min(
     PAGE_SIZE,
-    Math.max(1, Math.floor((frame.bottom - tableY - PAGER_RESERVE) / 25))
+    Math.max(1, Math.floor((frame.bottom - tableY - TABLE_HEADER_HEIGHT - PAGER_RESERVE) / 25))
   );
   const pageCount = Math.max(1, Math.ceil(rows.length / availableRows));
   const page = Math.min(snapshot.state.burninPage, pageCount);
   const pageRows = rows.slice().reverse().slice((page - 1) * availableRows, page * availableRows);
+  // Column fractions are shared by the headings and the cells, and every cell
+  // is one measured line: a long id or a translated heading stays in its column.
+  const idX = left + 30;
+  const costX = left + inner * 0.58;
+  const lifecycleX = left + inner * 0.79;
+  const idWidth = Math.max(0, inner * 0.58 - 38);
+  const sideWidth = Math.max(0, inner * 0.21 - 8);
+  if (pageRows.length > 0) {
+    const heading = { size: 12, color: GPU_COLORS.muted, singleLine: true } as const;
+    ctx.text(pane.content, snapshot.t('burnin.rowsTitle'), idX, tableY - top, { ...heading, width: idWidth });
+    ctx.text(pane.content, snapshot.t('burnin.costDuration'), costX, tableY - top, { ...heading, width: sideWidth });
+    ctx.text(pane.content, snapshot.t('burnin.lifecycle'), lifecycleX, tableY - top, { ...heading, width: sideWidth });
+  }
   pageRows.forEach((row, index) => {
-    const rowY = tableY + index * 25 - top;
+    const rowY = tableY + TABLE_HEADER_HEIGHT + index * 25 - top;
     if (index % 2 === 0) {
       ctx.panel(
         pane.content,
@@ -458,22 +482,35 @@ export function drawBurnin(
       size: 11,
       color: row.outcome === 'delivered' ? GPU_COLORS.success : GPU_COLORS.error,
     });
-    ctx.text(pane.content, truncate(row.taskId, 60), left + 30, rowY + 4, { size: 10, width: inner * 0.5 });
-    ctx.text(pane.content, `${fmtCost(row.costUsd)} · ${runDuration(row.durationS == null ? undefined : row.durationS * 1000, snapshot.t)}`, left + inner * 0.58, rowY + 4, {
-      size: 10,
+    ctx.text(pane.content, row.taskId, idX, rowY + 4, { size: 12, width: idWidth, singleLine: true });
+    ctx.tooltip(pane.content, { x: idX, y: rowY, width: idWidth, height: 24, text: row.taskId });
+    ctx.text(pane.content, `${fmtCost(row.costUsd)} · ${runDuration(row.durationS == null ? undefined : row.durationS * 1000, snapshot.t)}`, costX, rowY + 4, {
+      size: 12,
       color: GPU_COLORS.muted,
+      width: sideWidth,
+      singleLine: true,
     });
-    const lifecycle = [
-      row.deterministicPhases ? `⚡${row.deterministicPhases}` : '',
-      row.refusals ? `⛔${row.refusals}` : '',
-      row.compileErrors ? `⚠${row.compileErrors}` : '',
-      row.demotions ? `🛡${row.demotions}` : '',
-      row.dispatchFallbacks ? `↩${row.dispatchFallbacks}` : '',
-    ].filter(Boolean).join(' ');
-    ctx.text(pane.content, lifecycle, left + inner * 0.79, rowY + 4, {
-      size: 10,
+    const counters = ([
+      ['⚡', row.deterministicPhases, 'burnin.metric.deterministic'],
+      ['⛔', row.refusals, 'burnin.metric.refusals'],
+      ['⚠', row.compileErrors, 'burnin.metric.compileErrors'],
+      ['🛡', row.demotions, 'burnin.metric.demotions'],
+      ['↩', row.dispatchFallbacks, 'burnin.metric.fallbacks'],
+    ] as const).filter(([, count]) => count);
+    const lifecycle = counters.map(([symbol, count]) => `${symbol}${count}`).join(' ');
+    ctx.text(pane.content, lifecycle, lifecycleX, rowY + 4, {
+      size: 12,
       color: row.compileErrors ? GPU_COLORS.error : GPU_COLORS.muted,
+      width: sideWidth,
+      singleLine: true,
     });
+    // The symbols are a code: the bubble spells out each one this row carries.
+    if (lifecycle) {
+      ctx.tooltip(pane.content, {
+        x: lifecycleX, y: rowY, width: sideWidth, height: 24,
+        text: counters.map(([symbol, count, key]) => `${symbol}${count} — ${snapshot.t(key)}`).join('\n'),
+      });
+    }
     if (row.trace) {
       ctx.button(pane.content, `burnin.trace.${row.trace.replace(/\.json$/, '')}`, 'button', '', left, rowY, inner, 24, false, snapshot.onActivate).alpha = 0.001;
     }
@@ -481,18 +518,22 @@ export function drawBurnin(
   // Scroll honesty (2026-08-14 review): the wheel handler fails closed to
   // this max, so it must reflect the true content bottom — filters, stats,
   // chart and the current table page — not just what the pane viewport fits.
-  pane.extend(tableY + pageRows.length * 25 - top);
+  pane.extend(tableY + TABLE_HEADER_HEIGHT + pageRows.length * 25 - top);
   ctx.scrollMax.burnin = pane.finish();
   // The pager stays outside the pane, anchored to viewport coordinates in the
   // PAGER_RESERVE strip the mask never covers.
-  ctx.text(ctx.root, `${page}/${pageCount}`, width - 110, height - 26, {
-    size: 10,
+  // Right-anchored against the next chevron; the previous chevron is placed
+  // from the measured label, which varies with the language.
+  const pageLabel = ctx.text(ctx.root, snapshot.t('burnin.page', { current: page, total: pageCount }), width - 74, height - 26, {
+    size: 12,
     color: GPU_COLORS.muted,
   });
+  pageLabel.anchor.x = 1;
+  const previousX = Math.max(frame.innerX, width - 74 - pageLabel.width - 42);
   for (const direction of ['prev', 'next'] as const) {
     if (direction === 'prev' ? page <= 1 : page >= pageCount) continue;
     const control = ctx.button(ctx.root, `burnin.page.${direction}`, 'button', '',
-      width - (direction === 'prev' ? 172 : 66), height - 34, 34, 25, false, snapshot.onActivate,
+      direction === 'prev' ? previousX : width - 66, height - 34, 34, 25, false, snapshot.onActivate,
       GPU_COLORS.primary, true, false, undefined, undefined, snapshot.t(direction === 'prev' ? 'burnin.previous' : 'burnin.next'));
     drawChevron(control, (34 - CHEVRON_SIZE) / 2, (25 - CHEVRON_SIZE) / 2, GPU_COLORS.muted,
       direction === 'prev' ? 'left' : 'right');

@@ -3,7 +3,7 @@ import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
 import { GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
 import { createScrollPane } from '../scroll-pane.js';
 import { drawViewFrame, viewFrame, VIEW_FRAME_PAD, VIEW_FRAME_PANE_AIR } from '../view-frame.js';
-import { drawJournalRow, journalRowHeight } from './journal-row.js';
+import { drawJournalRow, journalRowHeight, JOURNAL_ROW_TRAILING_GAP } from './journal-row.js';
 import { drawLoadingNotice } from '../loading-notice.js';
 
 /**
@@ -86,7 +86,7 @@ export function drawJournal(
     cursor += 28;
   } else {
     const rowHeight = journalRowHeight(compact, false);
-    const listHeight = events.length * rowHeight + 12;
+    const listHeight = events.length * rowHeight + 12 - JOURNAL_ROW_TRAILING_GAP;
     ctx.panel(
       pane.content,
       x,

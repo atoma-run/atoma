@@ -123,6 +123,8 @@ export function buildActivityDiff(event: VizEvent): ActivityDiff {
   return diff;
 }
 
+const WORD = /[\p{L}\p{N}_$]/u;
+
 /** Preserve code and indentation, expanding tab stops; never ellipsise a line. */
 export function wrapDiffLine(text: string, width: number, measure: (value: string) => number): string[] {
   let expanded = '';
@@ -148,6 +150,14 @@ export function wrapDiffLine(text: string, width: number, measure: (value: strin
       const mid = Math.ceil((low + high) / 2);
       if (measure(characters.slice(start, start + mid).join('')) <= width) low = mid;
       else high = mid - 1;
+    }
+    // Prefer a nearby space or punctuation to a break inside an identifier.
+    // No character is dropped or added, and nothing more is measured.
+    if (low < remaining && WORD.test(characters[start + low - 1]!) && WORD.test(characters[start + low]!)) {
+      const back = Math.min(8, Math.floor(low / 3));
+      for (let end = low - 1; end >= low - back && end >= 1; end--) {
+        if (!WORD.test(characters[start + end - 1]!)) { low = end; break; }
+      }
     }
     lines.push(characters.slice(start, start + low).join(''));
     start += low;

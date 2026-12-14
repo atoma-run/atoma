@@ -19,8 +19,11 @@ const layoutCache = new WeakMap<Diff, DiffLayout>();
 function layoutDiff(ctx: RendererCtx, diff: Diff, width: number): DiffLayout {
   const cached = layoutCache.get(diff);
   if (cached?.width === width) return cached;
-  const gutter = Math.max(46, ctx.measureText(String(diff.rows.length), CODE_STYLE) + 28);
-  const codeWidth = Math.max(12, width / 2 - gutter - 12);
+  // A narrow column gives its width to the code: a tighter gutter and edge.
+  const narrow = width / 2 < 260;
+  const numberWidth = ctx.measureText(String(diff.rows.length), CODE_STYLE);
+  const gutter = narrow ? Math.ceil(numberWidth) + 24 : Math.max(46, numberWidth + 28);
+  const codeWidth = Math.max(12, width / 2 - gutter - (narrow ? 4 : 12));
   const lines = new Map<string, string[]>();
   let height = 0;
   const rows = diff.rows.map(row => {

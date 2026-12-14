@@ -49,7 +49,8 @@ const FOCUS_RAIL_FPS_GAP = 6;
  * room around it rather than sharing a hairline.
  */
 const FOCUS_RAIL_UTILITY_GAP = 14;
-const FOCUS_RAIL_FPS_HEIGHT = 8;
+/** Tall enough for the readout's 12px glyphs. */
+const FOCUS_RAIL_FPS_HEIGHT = 12;
 const FOCUS_RAIL_LOCALE_HEIGHT = 26;
 const FOCUS_RAIL_BELL_HEIGHT = 26;
 const FOCUS_RAIL_PROFILE_SIZE = 30;
@@ -59,7 +60,14 @@ const FOCUS_RAIL_CRYSTAL_TOP = GPU_LAYOUT.focusTopInset + 11;
 /** Leave clear space below the header before the overview crystal begins. */
 const OVERVIEW_RAIL_CRYSTAL_TOP = 28;
 const OVERVIEW_RAIL_CRYSTAL_SIDE_PAD = 8;
-export const FOCUS_RAIL_FPS_SCALE = 0.68;
+/**
+ * The rail readout is drawn at full size: scaled down, it fell under the 12px
+ * text floor. Only a line wider than its slot (a three-digit rate) is fitted,
+ * because the focused crop ends a few pixels before the slot.
+ */
+export function focusRailFpsScale(textWidth: number, slotWidth: number): number {
+  return textWidth > slotWidth && textWidth > 0 ? slotWidth / textWidth : 1;
+}
 
 export interface FocusRailRect {
   readonly x: number;

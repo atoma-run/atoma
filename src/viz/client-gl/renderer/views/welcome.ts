@@ -21,7 +21,8 @@ const COPY_MAX_WIDTH = 640;
 const EDGE = 28;
 const VERSION_BOTTOM = 18;
 const VERSION_WIDTH = 160;
-const VERSION_HEIGHT = 14;
+// An 11px line at the renderer's 1.35 line height is 14.85px.
+const VERSION_HEIGHT = 16;
 const VERSION_GAP = 10;
 /** The operator's legal links, one row above the version when the server serves them. */
 const LEGAL_HEIGHT = 28;
@@ -195,11 +196,12 @@ export function drawWelcome(
     layout.copyX,
     layout.copyY,
     {
+      // Full-strength text: the only pitch sentence sits on the brightest
+      // part of the glow, where muted copy drops to about 4:1.
       size: 14,
-      color: GPU_COLORS.muted,
+      color: GPU_COLORS.text,
       weight: '400',
       width: layout.copyWidth,
-      alpha: 0.88,
     }
   );
   tagline.anchor.set(0.5, 0);
@@ -234,7 +236,8 @@ export function drawWelcome(
         snapshot.t('welcome.handheld.hint'),
         layout.copyX,
         layout.buttonY + layout.buttonHeight + 14,
-        { size: 12, color: GPU_COLORS.muted, width: layout.copyWidth, alpha: 0.9 }
+        // Stays 12px: a 13px hint gains a line and leaves a 320x568 viewport.
+        { size: 12, color: GPU_COLORS.muted, width: layout.copyWidth }
       );
       hint.anchor.set(0.5, 0);
     }
@@ -272,7 +275,7 @@ export function drawWelcome(
         snapshot.t('login.noProviders'),
         layout.copyX,
         noticeY,
-        { size: 12, color: GPU_COLORS.warning, width: layout.copyWidth }
+        { size: 13, color: GPU_COLORS.warning, width: layout.copyWidth }
       );
       unconfigured.anchor.set(0.5, 0);
     }
@@ -286,7 +289,7 @@ export function drawWelcome(
         message === noticeKey ? snapshot.t('login.notice.generic') : message,
         layout.copyX,
         noticeY,
-        { size: 12, color: GPU_COLORS.error, width: layout.copyWidth }
+        { size: 13, color: GPU_COLORS.error, width: layout.copyWidth }
       );
       notice.anchor.set(0.5, 0);
     }
@@ -313,12 +316,12 @@ export function drawWelcome(
     layout.versionX,
     layout.versionY,
     {
-      size: 10,
+      size: 11,
       color: GPU_COLORS.muted,
       weight: '500',
       width: layout.versionWidth,
       mono: true,
-      alpha: 0.55,
+      alpha: 0.8,
     }
   );
   version.anchor.set(0.5, 1);

@@ -149,15 +149,18 @@ export function PlatformLimitsForm({
             <p className="gpu-org-models-hint">
               {spec.summary}
               {' · '}
+              {t('settings.platformLimitEffective', {
+                value: formatLimit(spec, effective, t),
+              })}
+            </p>
+            {/* Provenance is reference detail: its own smaller line, so the
+                value in force is not buried mid-sentence. */}
+            <p className="gpu-org-models-origin gpu-platform-limit-detail">
               {t(
                 spec.kind === 'ceiling'
                   ? 'settings.platformLimitCeiling'
                   : 'settings.platformLimitDefaultKind'
               )}
-              {' · '}
-              {t('settings.platformLimitEffective', {
-                value: formatLimit(spec, effective, t),
-              })}
               {' · '}
               {row
                 ? t('settings.platformLimitStated', {

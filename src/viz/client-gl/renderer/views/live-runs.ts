@@ -18,7 +18,7 @@ export function drawLiveRuns(ctx: RendererCtx, snapshot: GpuRenderSnapshot, widt
   const textX = x + 16;
   const textWidth = Math.max(0, frame.innerWidth - 32);
   const note = ctx.text(pane.content, snapshot.t('liveRuns.scope'), textX, 8,
-    { size: 11, color: GPU_COLORS.muted, width: textWidth });
+    { size: 12, color: GPU_COLORS.muted, width: textWidth });
   let y = 20 + note.height;
   if (runs.length === 0) {
     const empty = ctx.text(pane.content, snapshot.t('liveRuns.empty'), textX, y,
@@ -30,23 +30,25 @@ export function drawLiveRuns(ctx: RendererCtx, snapshot: GpuRenderSnapshot, widt
     if (pane.visible(y, y + cardHeight)) {
       ctx.panel(pane.content, x, y, frame.innerWidth, cardHeight, GPU_COLORS.panel,
         GPU_COLORS.border, GPU_LAYOUT.radius, 2);
-      const line = (text: string, offset: number, size: number, color: number = GPU_COLORS.text) => {
-        ctx.text(pane.content, text, textX, y + offset, { size, color, width: textWidth, singleLine: true });
+      const line = (text: string, offset: number, size: number, color: number = GPU_COLORS.text, weight?: '700') => {
+        ctx.text(pane.content, text, textX, y + offset, { size, color, width: textWidth, singleLine: true, ...(weight ? { weight } : {}) });
         ctx.tooltip(pane.content, { x: textX, y: y + offset, width: textWidth, height: size + 6, text });
       };
-      line(run.orgName ?? run.orgId, 12, 11, GPU_COLORS.primary);
-      line(run.projectName, 32, 13);
-      line(run.goal, 56, 12);
+      // Sizes are the ones drawn (the text floor is 12), so bubbles match glyphs.
+      line(run.orgName ?? run.orgId, 12, 12, GPU_COLORS.primary);
+      // The project name is the card's headline: the one bold, larger line.
+      line(run.projectName, 30, 15, GPU_COLORS.text, '700');
+      line(run.goal, 56, 13);
       line(snapshot.t('liveRuns.started', { at: run.startedAt ? formatDateTime(run.startedAt, snapshot.state.locale) : '—' }),
-        80, 10, GPU_COLORS.muted);
-      line(run.projectRunId, 100, 9, GPU_COLORS.muted);
+        80, 12, GPU_COLORS.muted);
+      line(run.projectRunId, 100, 12, GPU_COLORS.muted);
       if (run.traceId) {
         const label = snapshot.t('liveRuns.open');
-        const buttonWidth = Math.min(textWidth, ctx.measureText(label, { size: 11 }) + 52);
+        const buttonWidth = Math.min(textWidth, ctx.measureText(label, { size: 12 }) + 52);
         ctx.button(pane.content, `liveRuns.run.${run.projectRunId}`, 'button', label,
           textX, y + 124, buttonWidth, 28, false, snapshot.onActivate);
       } else {
-        line(snapshot.t('liveRuns.preparing'), 130, 11, GPU_COLORS.muted);
+        line(snapshot.t('liveRuns.preparing'), 130, 12, GPU_COLORS.muted);
       }
     }
     y += cardHeight + 12;

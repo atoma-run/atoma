@@ -2,6 +2,7 @@ import { Graphics, Rectangle } from 'pixi.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
 import { APPEARANCE_THEMES, GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
 import type { AuthUiSnapshot } from '../../AuthControls.js';
+import { drawMenuPanel } from './locale-menu.js';
 
 /**
  * THE ACCOUNT MENU — anchored under the overview account orb, or immediately
@@ -166,17 +167,7 @@ export function drawAccountMenu(
   scrim.on('pointertap', () => snapshot.onActivate('account.menu.close'));
   ctx.root.addChild(scrim);
 
-  ctx.panel(
-    ctx.root,
-    layout.x,
-    layout.y,
-    layout.width,
-    layout.height,
-    0x0c1321,
-    GPU_COLORS.primary,
-    GPU_LAYOUT.radius,
-    2
-  );
+  drawMenuPanel(ctx, layout, 0x0c1321);
 
   const innerX = layout.x + PANEL_INSET;
   const innerWidth = layout.width - PANEL_INSET * 2;
@@ -190,7 +181,7 @@ export function drawAccountMenu(
       });
       const role = roleLabel(snapshot, auth.viewer.role);
       ctx.text(ctx.root, role.toUpperCase(), innerX, y + 31, {
-        size: 9,
+        size: 10,
         weight: '700',
         color:
           auth.viewer.role === 'org:owner' || auth.viewer.role === 'org:admin'
@@ -201,24 +192,26 @@ export function drawAccountMenu(
         ctx.text(
           ctx.root,
           snapshot.t('auth.platformAdmin').toUpperCase(),
-          innerX + Math.max(60, role.length * 7 + 14),
+          // Measured, never a character estimate: a long translated role must not collide.
+          innerX + Math.max(60, ctx.measureText(role.toUpperCase(), { size: 10, weight: '700' }) + 12),
           y + 31,
-          { size: 9, weight: '700', color: GPU_COLORS.tiers[3] }
+          { size: 10, weight: '700', color: GPU_COLORS.tiers[3] }
         );
       }
       continue;
     }
     if (item.kind === 'organisation' && auth.viewer.activeOrganisation) {
       ctx.text(ctx.root, snapshot.t('settings.organisation').toUpperCase(), innerX, y + 2, {
-        size: 8,
+        size: 9,
         weight: '700',
         color: GPU_COLORS.muted,
       });
-      ctx.text(ctx.root, auth.viewer.activeOrganisation.name, innerX, y + 20, {
-        size: 11,
+      // A human name like the person's above it: the UI face, not the code face.
+      ctx.text(ctx.root, auth.viewer.activeOrganisation.name, innerX, y + 19, {
+        size: 12,
+        weight: '600',
         color: GPU_COLORS.text,
         width: innerWidth,
-        mono: true,
       });
       continue;
     }

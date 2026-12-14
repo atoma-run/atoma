@@ -23,14 +23,16 @@ export function drawPlatform(ctx: RendererCtx, snapshot: GpuRenderSnapshot, widt
   const number = (n: number | null, currency = false) => platformNumber(n, locale, currency);
   let y = 8;
   const line = (text: string, size = 11, color: number = GPU_COLORS.muted) => {
-    const label = ctx.text(pane.content, text, x + 14, y, { size, color, width: Math.max(1, w - 28) });
+    // A capped measure: a note spanning a wide frame ran ~190 characters a line.
+    const label = ctx.text(pane.content, text, x + 14, y, { size, color, width: Math.max(1, Math.min(w - 28, 720)) });
     y += label.height + 10;
   };
   const buttonWidth = Math.min(108, (w - 16) / 3);
   for (const [index, days] of PLATFORM_STATS_DAYS.entries()) {
     ctx.button(pane.content, `platform.period.${days}`, 'button', t(w < 430 ? 'platform.daysCompact' : 'platform.days', { count: days }),
       x + index * (buttonWidth + 8), y, buttonWidth, 30, snapshot.state.platformDays === days, snapshot.onActivate);
-    ctx.tooltip(pane.content, { x: x + index * (buttonWidth + 8), y, width: buttonWidth, height: 30, text: t('platform.days', { count: days }) });
+    // Only the compact label needs spelling out; a bubble repeating the full one hid the line below.
+    if (w < 430) ctx.tooltip(pane.content, { x: x + index * (buttonWidth + 8), y, width: buttonWidth, height: 30, text: t('platform.days', { count: days }) });
   }
   y += 44;
   line(t('platform.updated', { at: formatDateTime(stats.generatedAt, locale) }));
@@ -86,7 +88,13 @@ export function drawPlatform(ctx: RendererCtx, snapshot: GpuRenderSnapshot, widt
       pane.content.addChild(graph);
       const dateLabel = (day: string) => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(day));
       ctx.text(pane.content, dateLabel(daily[0]!.day), plotX, y + 146, { size: 9, color: GPU_COLORS.muted });
-      ctx.text(pane.content, dateLabel(daily.at(-1)!.day), Math.max(plotX, x + w - 100), y + 146, { size: 9, color: GPU_COLORS.muted, width: 85 });
+      ctx.text(pane.content, '0', x + 8, plotY + plotH - 10, { size: 9, color: GPU_COLORS.muted, width: 34, singleLine: true });
+      // The end date closes under the last bar, as the start date opens under the first.
+      if (daily.length > 1) {
+        const end = dateLabel(daily.at(-1)!.day);
+        ctx.text(pane.content, end, Math.max(plotX, plotX + plotW - ctx.measureText(end, { size: 9 })), y + 146,
+          { size: 9, color: GPU_COLORS.muted, singleLine: true });
+      }
     }
     y += chartHeight + 12;
   };
@@ -98,11 +106,13 @@ export function drawPlatform(ctx: RendererCtx, snapshot: GpuRenderSnapshot, widt
     y += 8;
     line(title, 14, GPU_COLORS.text);
     for (const [label, value] of rows) {
-      const valueWidth = Math.min(120, w * 0.36);
-      const name = ctx.text(pane.content, label, x + 14, y, { size: 11, width: Math.max(1, w - valueWidth - 42), color: GPU_COLORS.muted });
-      const amount = ctx.text(pane.content, value, x + w - valueWidth - 14, y, { size: 11, width: valueWidth, color: GPU_COLORS.text });
+      // A bounded row keeps each value beside its label on a wide frame.
+      const rowW = Math.max(1, Math.min(w - 28, 560));
+      const valueWidth = Math.min(200, rowW * 0.42);
+      const name = ctx.text(pane.content, label, x + 14, y, { size: 11, width: Math.max(1, rowW - valueWidth - 16), color: GPU_COLORS.muted });
+      const amount = ctx.text(pane.content, value, x + 14 + rowW - valueWidth, y, { size: 11, width: valueWidth, color: GPU_COLORS.text });
       const rowHeight = Math.max(18, name.height, amount.height);
-      ctx.tooltip(pane.content, { x: x + 14, y, width: w - 28, height: rowHeight, text: `${label}: ${value}` });
+      ctx.tooltip(pane.content, { x: x + 14, y, width: rowW, height: rowHeight, text: `${label}: ${value}` });
       y += rowHeight + 8;
     }
   };

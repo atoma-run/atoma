@@ -62,7 +62,7 @@ export function SentinelAccessible({ payload, assayer, section, locale, t, onAct
                 <button type="button" aria-expanded={open} onClick={() => onActivate?.(`assayer.open.${row.id}`)}>
                   <ButtonIcon kind="eye" />{assayLabel(row, t, locale)}
                 </button>
-                {open ? assayDetailLines(assayer, t).map((line, i) => <p key={i}>{line}</p>) : null}
+                {open ? assayDetailLines(assayer, t).map((line, i) => <p key={i}>{line.role === 'caseHeading' ? <strong>{line.text}</strong> : line.text}</p>) : null}
               </article>;
             })}
             {assayer.hasMore ? <button type="button" disabled={assayer.loading} onClick={() => onActivate?.('assayer.more')}>

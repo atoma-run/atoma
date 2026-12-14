@@ -1,12 +1,17 @@
 import { Container, Graphics, Rectangle } from 'pixi.js';
 import type { VizNotification } from '../../../client/types.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
-import { GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
+import { GPU_COLORS } from '../../theme.js';
 import { truncate } from '../copy.js';
 import { drawScrollShadows } from '../scroll-pane.js';
 import { SEVERITY_COLORS } from './journal-row.js';
 import { timestampTooltip } from '../relative-time.js';
-import { anchoredMenuPosition, type LocaleMenuAnchor } from './locale-menu.js';
+import {
+  anchoredMenuPosition,
+  anchoredMenuWidth,
+  drawMenuPanel,
+  type LocaleMenuAnchor,
+} from './locale-menu.js';
 import { notificationTarget, type NotificationViewer } from '../../notification-target.js';
 import { drawLoadingNotice } from '../loading-notice.js';
 
@@ -43,12 +48,19 @@ const MAX_LIST_HEIGHT = 420;
 
 /** Row geometry: title band, then measured body lines, then the divider gap. */
 const ROW_TEXT_INSET = 12;
-const TITLE_SIZE = 11;
-const BODY_SIZE = 10;
-const BODY_TOP = 26;
-const BODY_LINE_HEIGHT = 14;
+const TITLE_SIZE = 12;
+// The body is the prose the tray was opened for: never smaller than its chrome.
+const BODY_SIZE = 11;
+const BODY_TOP = 28;
+const BODY_LINE_HEIGHT = 16;
 const ROW_FOOT = 12;
-const BODYLESS_ROW_HEIGHT = 40;
+const BODYLESS_ROW_HEIGHT = 42;
+const STAMP_SIZE = 10;
+/** The age yields to the title in a narrow panel: a cap and a share of the row. */
+const STAMP_MAX_WIDTH = 128;
+const STAMP_MAX_SHARE = 0.4;
+/** Every push title leads with the product name; inside the product it is noise. */
+const TITLE_PRODUCT_PREFIX = /^Atoma\s+[—–-]\s+/;
 export const NOTIFICATION_BODY_MAX_LINES = 3;
 
 export type NotificationsMenuAnchor = LocaleMenuAnchor;
@@ -95,8 +107,18 @@ export function wrapNotificationBody(
   measure: NotificationMeasure,
   maxLines = NOTIFICATION_BODY_MAX_LINES
 ): string[] {
+  return wrapBody(body, width, measure, maxLines).lines;
+}
+
+/** The wrap, plus whether copy was cut: a cut body owes the reader a bubble. */
+function wrapBody(
+  body: string,
+  width: number,
+  measure: NotificationMeasure,
+  maxLines: number
+): { lines: string[]; truncated: boolean } {
   const cleaned = body.trim();
-  if (!cleaned || width <= 0 || maxLines <= 0) return [];
+  if (!cleaned || width <= 0 || maxLines <= 0) return { lines: [], truncated: false };
   const fits = (value: string) => measure(value, { size: BODY_SIZE }) <= width;
   // One queue of words; `null` is an explicit line break the author typed.
   const queue: (string | null)[] = [];
@@ -142,12 +164,14 @@ export function wrapNotificationBody(
     .join(' ');
   if (!remainder) {
     if (current) lines.push(current);
-    return lines;
+    return { lines, truncated: false };
   }
   // Truncation: the last permitted line carries what fits of everything left,
   // ellipsised by the same measure the layout trusts.
-  lines.push(fitLine([current, remainder].filter(Boolean).join(' '), width, measure));
-  return lines;
+  const rest = [current, remainder].filter(Boolean).join(' ');
+  const last = fitLine(rest, width, measure);
+  lines.push(last);
+  return { lines, truncated: last !== rest };
 }
 
 /** One measured row: its offset inside the scrolled content, and its lines. */
@@ -155,6 +179,8 @@ export interface NotificationRowLayout {
   readonly y: number;
   readonly height: number;
   readonly lines: readonly string[];
+  /** The body was cut at the line bound; the draw offers the whole of it on hover. */
+  readonly truncated: boolean;
 }
 
 export interface NotificationsMenuLayout {
@@ -182,15 +208,20 @@ export function notificationsMenuLayout(
   data: NotificationsMenuData,
   measure: NotificationMeasure
 ): NotificationsMenuLayout {
-  const width = Math.min(PANEL_WIDTH, Math.max(220, viewportWidth - EDGE * 2));
+  const width = anchoredMenuWidth(viewportWidth, anchor, PANEL_WIDTH, 220);
   const innerWidth = width - 28;
   const rows: NotificationRowLayout[] = [];
   let cursor = 0;
   for (const notification of data.notifications) {
-    const lines = wrapNotificationBody(notification.body, innerWidth - ROW_TEXT_INSET, measure);
+    const { lines, truncated } = wrapBody(
+      notification.body,
+      innerWidth - ROW_TEXT_INSET,
+      measure,
+      NOTIFICATION_BODY_MAX_LINES
+    );
     const height =
       lines.length === 0 ? BODYLESS_ROW_HEIGHT : BODY_TOP + lines.length * BODY_LINE_HEIGHT + ROW_FOOT;
-    rows.push({ y: cursor, height, lines });
+    rows.push({ y: cursor, height, lines, truncated });
     cursor += height;
   }
   const contentHeight = rows.length > 0 ? cursor : EMPTY_HEIGHT;
@@ -257,22 +288,12 @@ export function drawNotificationsMenu(
   scrim.on('pointertap', () => snapshot.onActivate('notifications.menu.close'));
   ctx.root.addChild(scrim);
 
-  ctx.panel(
-    ctx.root,
-    layout.x,
-    layout.y,
-    layout.width,
-    layout.height,
-    0x0c1321,
-    GPU_COLORS.primary,
-    GPU_LAYOUT.radius,
-    2
-  );
+  drawMenuPanel(ctx, layout, 0x0c1321);
 
   const innerX = layout.x + 14;
   const innerWidth = layout.width - 28;
   ctx.text(ctx.root, snapshot.t('notifications.title').toUpperCase(), innerX, layout.y + 10, {
-    size: 9,
+    size: 10,
     weight: '700',
     color: GPU_COLORS.muted,
   });
@@ -294,7 +315,7 @@ export function drawNotificationsMenu(
       snapshot.t(data.notificationsError ? 'notifications.error' : 'notifications.empty'),
       innerX,
       layout.list.y + 10,
-      { size: 10, color: data.notificationsError ? GPU_COLORS.error : GPU_COLORS.muted, width: innerWidth }
+      { size: 11, color: data.notificationsError ? GPU_COLORS.error : GPU_COLORS.muted, width: innerWidth }
     );
   } else {
     const viewer: NotificationViewer = {
@@ -324,13 +345,13 @@ export function drawNotificationsMenu(
   if (layout.foot) {
     if (data.notificationsError && layout.rows.length > 0) {
       ctx.text(ctx.root, snapshot.t('notifications.error'), innerX, layout.foot.y + 8, {
-        size: 10,
+        size: 11,
         color: GPU_COLORS.error,
         width: innerWidth,
       });
     } else if (data.notificationsLoading) {
       drawLoadingNotice(ctx, ctx.root, snapshot.t('notifications.loading'), innerX, layout.foot.y + 8,
-        { size: 10, width: innerWidth });
+        { size: 11, width: innerWidth });
     } else if (data.notificationsHasMore) {
       ctx.button(
         ctx.root,
@@ -407,11 +428,16 @@ function drawNotificationRow(
   dot.eventMode = 'none';
   parent.addChild(dot);
 
-  const stamp = ctx.relativeTime(row.at, snapshot.t, snapshot.state.locale) || truncate(row.at, 19);
-  const stampWidth = Math.min(118, ctx.measureText(stamp, { size: 9 }) + 4);
+  const stampRoom = Math.min(STAMP_MAX_WIDTH, Math.floor(innerWidth * STAMP_MAX_SHARE));
+  const stamp = ctx.fitText(
+    ctx.relativeTime(row.at, snapshot.t, snapshot.state.locale) || truncate(row.at, 19),
+    stampRoom - 4,
+    { size: STAMP_SIZE }
+  );
+  const stampWidth = Math.min(stampRoom, ctx.measureText(stamp, { size: STAMP_SIZE }) + 4);
   const stampX = x + innerWidth - stampWidth;
   ctx.text(parent, stamp, stampX, y + 9, {
-    size: 9,
+    size: STAMP_SIZE,
     color: GPU_COLORS.muted,
     width: stampWidth,
     singleLine: true,
@@ -422,9 +448,14 @@ function drawNotificationRow(
   }
 
   const titleWidth = Math.max(0, innerWidth - stampWidth - 18);
+  // Display only: the link's accessible name and the push keep the full title.
+  const bare = row.title.replace(TITLE_PRODUCT_PREFIX, '');
+  const title = bare
+    ? bare.charAt(0).toLocaleUpperCase(snapshot.state.locale) + bare.slice(1)
+    : row.title;
   ctx.text(
     parent,
-    ctx.fitText(row.title, titleWidth, { size: TITLE_SIZE, weight: '700' }),
+    ctx.fitText(title, titleWidth, { size: TITLE_SIZE, weight: '700' }),
     x + ROW_TEXT_INSET,
     y + 7,
     { size: TITLE_SIZE, weight: '700', color: GPU_COLORS.text }
@@ -437,6 +468,15 @@ function drawNotificationRow(
       color: GPU_COLORS.muted,
       width: innerWidth - ROW_TEXT_INSET,
       singleLine: true,
+    });
+  }
+  if (rowLayout.truncated) {
+    ctx.tooltip(parent, {
+      x: x + ROW_TEXT_INSET,
+      y: y + BODY_TOP,
+      width: innerWidth - ROW_TEXT_INSET,
+      height: rowLayout.lines.length * BODY_LINE_HEIGHT,
+      text: row.body,
     });
   }
 

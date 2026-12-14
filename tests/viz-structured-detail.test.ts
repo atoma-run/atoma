@@ -110,6 +110,21 @@ describe('structured detail presentation', () => {
     expect(eventRoleLabel('validate-result', fr)).toBe('Validation du résultat');
   });
 
+  it('reads numbers as text and an event timestamp as a date with seconds', () => {
+    const ts = Date.parse('2026-08-23T13:21:32.000Z');
+    const [attempt, stamp] = buildStructuredDetail({ attempt: 1, ts }, en, { locale: 'en' }) as StructuredDetailField[];
+    expect(attempt).toMatchObject({ value: '1', tone: 'neutral', presentation: 'text' });
+    expect(stamp).toMatchObject({
+      key: 'ts',
+      value: new Date(ts).toLocaleString('en', { dateStyle: 'long', timeStyle: 'medium' }),
+      tone: 'neutral',
+      presentation: 'text',
+    });
+    // Without a locale the recorded number is kept verbatim.
+    const raw = buildStructuredDetail({ ts }, en) as StructuredDetailField[];
+    expect(raw[0]).toMatchObject({ key: 'ts', value: `${ts}` });
+  });
+
   it('humanizes unknown camelCase and bounds large collections', () => {
     expect(structuredDetailLabel('customNestedValue', en)).toBe('Custom Nested Value');
     const section = buildStructuredDetail(

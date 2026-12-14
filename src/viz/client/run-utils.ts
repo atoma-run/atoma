@@ -235,6 +235,15 @@ export function fmtTokenCount(value: number | undefined, locale?: string): strin
   return label + units[unit];
 }
 
+/** A file size a reader need not convert: bytes below 1 KB, then one decimal. */
+export function formatFileSize(size: number, locale?: string): string {
+  if (!Number.isFinite(size) || size < 0) return '';
+  if (size < 1024) return `${size.toLocaleString(locale)} B`;
+  const one = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 1 });
+  // 1,023.95 KB and above would round to "1,024 KB".
+  return size < 1024 * 1023.95 ? `${one(size / 1024)} KB` : `${one(size / 1048576)} MB`;
+}
+
 export function fmtCost(cost?: number | null): string {
   return cost == null ? '—' : `$${cost.toFixed(4)}`;
 }

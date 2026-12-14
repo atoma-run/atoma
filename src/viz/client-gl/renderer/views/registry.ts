@@ -1,7 +1,7 @@
 import { UI_LAYOUT } from '../../ui-layout.js';
 import { BUTTON_ICON_SPACE } from '../../button-icons.js';
 import { atomSearchText, matchesSearchQuery } from '../../../client/search.js';
-import { trustCountsLabel } from '../../../client/trust-counts.js';
+import { trustCountsLabel, trustCountsSentence } from '../../../client/trust-counts.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
 import { GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
 import { createScrollPane } from '../scroll-pane.js';
@@ -174,6 +174,11 @@ export function drawRegistry(
           snapshot.onActivate,
           GPU_COLORS.tiers[tier as 1 | 2 | 3]
         );
+        // The row keeps the compact counters; hovering says what they count.
+        const counts = trustCountsSentence(atom, snapshot.t);
+        if (counts) {
+          ctx.tooltip(pane.content, { x: 16, y, width: leftWidth - 32, height: 32, text: `${atom.name} · ${counts}` });
+        }
       }
       y += 37;
     }

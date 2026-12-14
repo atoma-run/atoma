@@ -154,13 +154,18 @@ export function drawAdmin(
     ctx.panel(pane.content, x, cursor, panelWidth, orgHeight, GPU_COLORS.panel, GPU_COLORS.border, GPU_LAYOUT.radius, 2);
     pane.content.addChild(body);
     let memberY = cursor + orgHeaderHeight;
+    // The role follows the longest name of this organisation, measured, so the
+    // pair reads together on a wide frame; narrow frames keep the right column.
+    const roleWidth = Math.min(160, Math.max(60, innerWidth * 0.35));
+    const nameWidth = Math.min(Math.max(20, innerWidth - roleWidth - 24),
+      Math.ceil(Math.max(0, ...organisation.members.map(member => ctx.measureText(truncate(member.displayName, 48), { size: 14 })))));
     for (const member of organisation.members) {
-      const roleWidth = Math.min(160, Math.max(60, innerWidth * 0.35));
       ctx.text(pane.content, truncate(member.displayName, 48), columnX + 12, memberY, {
         size: 14,
-        width: Math.max(20, innerWidth - roleWidth - 24),
+        width: nameWidth,
+        singleLine: true,
       });
-      ctx.text(pane.content, member.role, columnX + innerWidth - roleWidth, memberY, {
+      ctx.text(pane.content, member.role, columnX + 12 + nameWidth + 24, memberY, {
         size: 13,
         color: GPU_COLORS.muted,
         mono: true,

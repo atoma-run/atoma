@@ -1,5 +1,5 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { GPU_COLORS, gpuTextRasterOptions } from '../theme.js';
+import { GPU_COLORS, gpuTextRasterOptions, UI_FONT_FAMILY } from '../theme.js';
 
 /**
  * ONE hover bubble for the whole GPU client.
@@ -27,6 +27,8 @@ const OPEN_DELAY_MS = 350;
 const PADDING_X = 9;
 const PADDING_Y = 6;
 const FONT_SIZE = 12;
+/** Wrapped bubbles are sentences: 16px leading at 12px, the label rule's 1.35. */
+const LINE_HEIGHT_RATIO = 1.35;
 /**
  * Gap between the pointer and the bubble. Asymmetric ON PURPOSE, measured
  * against a real hover: the client draws its own arrow cursor, which extends
@@ -134,8 +136,10 @@ export class TooltipLayer {
       text: '',
       ...gpuTextRasterOptions(),
       style: new TextStyle({
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        // Names, dates and sentences: the face every other label is set in.
+        fontFamily: UI_FONT_FAMILY,
         fontSize: FONT_SIZE,
+        lineHeight: Math.round(FONT_SIZE * LINE_HEIGHT_RATIO),
         fill: GPU_COLORS.text,
       }),
     });
@@ -228,6 +232,7 @@ export class TooltipLayer {
       wrap !== this.shownWrap || maxTextHeight !== this.shownMaxTextHeight
     ) {
       this.label.style.fontSize = fontSize;
+      this.label.style.lineHeight = Math.round(fontSize * LINE_HEIGHT_RATIO);
       this.label.style.wordWrap = true;
       this.label.style.breakWords = true;
       this.label.style.wordWrapWidth = wrap;

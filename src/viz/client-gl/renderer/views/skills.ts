@@ -2,7 +2,8 @@ import { UI_LAYOUT } from '../../ui-layout.js';
 import { Graphics, Rectangle } from 'pixi.js';
 import { matchesSearchQuery, skillSearchText } from '../../../client/search.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
-import { GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
+import { trustCountsWords } from '../../../client/trust-counts.js';
+import { DETAIL_MEASURE, GPU_COLORS, GPU_LAYOUT } from '../../theme.js';
 import { truncate } from '../copy.js';
 import { createScrollPane } from '../scroll-pane.js';
 
@@ -82,7 +83,11 @@ export function drawSkills(
           false,
           leftWidth - 76,
           undefined,
-          `${label} · ${kind}`
+          // The accessible name spells the counters out; the row keeps the shorthand.
+          `${skill.id} · ${trustCountsWords(skill, snapshot.t)} · ${kind}`,
+          false,
+          // The kind icon on the right is the row's one kind marker.
+          null
         );
         // Reserve a fixed gutter so long names cannot cover the kind icon.
         const iconX = leftWidth - 44;
@@ -139,19 +144,27 @@ export function drawSkills(
     });
     return;
   }
-  ctx.text(ctx.root, skill.id, rightX + 18, top + 16, { size: 18, weight: '700', width: rightWidth - 36, singleLine: true });
-  ctx.text(ctx.root, `${skill.kind} · ✓${skill.successes}/✗${skill.failures}`, rightX + 18, top + 44, {
-    size: 10,
-    color: skill.kind === 'script' ? GPU_COLORS.warning : GPU_COLORS.primary,
-  });
-  const description = ctx.text(ctx.root, skill.description, rightX + 18, top + 70, {
-    size: 11,
-    width: rightWidth - 36,
+  // One reading measure for the header, the review box and the body.
+  const measure = Math.min(rightWidth - 36, DETAIL_MEASURE);
+  const script = skill.kind === 'script';
+  ctx.text(ctx.root, skill.id, rightX + 18, top + 16, { size: 18, weight: '700', width: measure, singleLine: true });
+  const facts = ctx.text(
+    ctx.root,
+    `${snapshot.t(script ? 'skill.kind.script' : 'skill.kind.llm')} · ${trustCountsWords(skill, snapshot.t)}`,
+    rightX + 18,
+    top + 44,
+    { size: 12, color: script ? GPU_COLORS.warning : GPU_COLORS.primary, width: measure }
+  );
+  // The facts line can wrap in a narrow pane; the description follows it.
+  const descriptionY = top + 44 + Math.max(16, facts.height) + 10;
+  const description = ctx.text(ctx.root, skill.description, rightX + 18, descriptionY, {
+    size: 13,
+    width: measure,
   });
   // The shareability box and the body (up to 6000 chars) far exceed the
   // panel: they scroll inside a masked pane driven by the shared detail wheel
   // route, below the fixed id/kind/description headings.
-  const detailPaneTop = top + 70 + description.height + 24;
+  const detailPaneTop = descriptionY + description.height + 16;
   const detailPane = createScrollPane(ctx.root, {
     x: rightX,
     y: detailPaneTop,
@@ -161,14 +174,14 @@ export function drawSkills(
     // The description above is flat text; the pane ends on the panel's edge.
     air: { top: 12 },
   });
-  let bodyY = 14;
+  let bodyY = 0;
   if (skill.shareability) {
     const blocked = skill.shareability.verdict === 'blocked';
     ctx.panel(
       detailPane.content,
       18,
       0,
-      rightWidth - 36,
+      measure,
       58,
       blocked ? 0x361921 : 0x112c25,
       blocked ? GPU_COLORS.error : GPU_COLORS.success
@@ -179,20 +192,27 @@ export function drawSkills(
       30,
       12,
       {
-        size: 10,
+        size: 12,
         color: blocked ? GPU_COLORS.error : GPU_COLORS.success,
         weight: '700',
-        width: rightWidth - 60,
+        width: measure - 24,
       }
     );
     bodyY = 74;
   }
-  const body = ctx.text(detailPane.content, truncate(skill.body ?? '', 6000), 18, bodyY, {
-    size: 10,
-    mono: true,
-    width: rightWidth - 36,
+  // Named like the agent pane's sections, so the block reads as the stored recipe.
+  ctx.text(detailPane.content, snapshot.t(script ? 'skill.body' : 'skill.body.recipe').toUpperCase(), 18, bodyY, {
+    size: 12,
+    weight: '700',
+    color: GPU_COLORS.muted,
+    width: measure,
   });
-  detailPane.extend(bodyY + body.height);
+  const body = ctx.text(detailPane.content, truncate(skill.body ?? '', 6000), 18, bodyY + 24, {
+    size: 12,
+    mono: true,
+    width: measure,
+  });
+  detailPane.extend(bodyY + 24 + body.height);
   ctx.detailScrollMax = detailPane.finish();
   ctx.detailScrollY = Math.min(ctx.detailScrollY, ctx.detailScrollMax);
   detailPane.content.position.y = -ctx.detailScrollY;

@@ -130,7 +130,6 @@ export function drawProjectSettings(ctx: RendererCtx, snapshot: GpuRenderSnapsho
     const disabled = !compute.project.canEdit || compute.busy;
     line(snapshot.t('compute.title'), { size: 16, weight: '600', color: GPU_COLORS.text, gap: 6 });
     line(snapshot.t('compute.intro'));
-    if (showComputeSetup(compute.project)) buttonRow([{ id: 'compute.setup', label: 'compute.connectComputer' }], 280);
     buttonRow([{ id: 'compute.choose.hosted', label: 'compute.hosted', disabled: disabled || !compute.project.hostedAllowed }],
       280, () => selected === 'hosted');
     if (!compute.project.hostedAllowed) {
@@ -146,7 +145,9 @@ export function drawProjectSettings(ctx: RendererCtx, snapshot: GpuRenderSnapsho
       if (!device.revoked && compute.project.canEdit) buttonRow([{ id: `compute.grant.${device.deviceId}`,
         label: device.allowed ? 'compute.removeAccess' : 'compute.allowProject', disabled }], 280);
     }
-    if (!compute.project.devices.length) line(snapshot.t('compute.empty'));
+    // The sentence that explains the Connect button sits directly above it.
+    if (!compute.project.devices.length) line(snapshot.t('compute.empty'), { color: GPU_COLORS.text });
+    if (showComputeSetup(compute.project)) buttonRow([{ id: 'compute.setup', label: 'compute.connectComputer' }], 280);
     line(snapshot.t('compute.scope'), { size: 12 });
     for (const run of compute.project.pendingRuns ?? []) {
       const row = pendingComputeRunRow(run, snapshot.t, snapshot.state.locale);

@@ -84,6 +84,7 @@ import {
   drawSidebar,
   FOCUS_SIDEBAR_BUTTON_WIDTH,
   focusRailChromeLayout,
+  focusRailFpsScale,
   overviewRailChromeLayout,
   sidebarLayout,
   utilityDockOpacity,
@@ -154,7 +155,7 @@ import {
 } from '../src/viz/client-gl/renderer/views/runs.js';
 import { drawSkills } from '../src/viz/client-gl/renderer/views/skills.js';
 import { drawRunPicker } from '../src/viz/client-gl/renderer/views/run-picker.js';
-import { RUN_STATUS_GLYPH } from '../src/viz/client/run-utils.js';
+import { formatFileSize, RUN_STATUS_GLYPH } from '../src/viz/client/run-utils.js';
 import { COMPUTE_RESULTS_WAITING_GLYPH } from '../src/viz/client-gl/compute-results.js';
 import { timelineConnectorGeometry } from '../src/viz/client-gl/renderer/timeline-rails.js';
 import {
@@ -175,6 +176,7 @@ import {
 } from '../src/viz/client-gl/docs-content.js';
 import type { AuthUiSnapshot } from '../src/viz/client-gl/AuthControls.js';
 import {
+  DETAIL_MEASURE,
   GPU_COLORS,
   GPU_LAYOUT,
   SIDEBAR_COMPACT_MAX_VIEWPORT,
@@ -199,7 +201,8 @@ interface RecordedText {
   value: string;
   x: number;
   y: number;
-  options: unknown;
+  /** The style fields assertions read; anything else stays opaque. */
+  options?: { size?: number; width?: number; color?: number; alpha?: number; mono?: boolean; singleLine?: boolean };
   node: Text;
 }
 
@@ -216,6 +219,8 @@ interface RecordedButton {
   disabled?: boolean;
   /** The colour the button wears (its outcome, on a run picker row). */
   accent?: number;
+  /** A row title's own label size and colour. */
+  labelStyle?: { size?: number; color?: number };
   onActivate?: (id: string) => void;
 }
 
@@ -526,7 +531,9 @@ function createRecordingCtx(): RecordingCtx {
       labelMaxWidth,
       _labelY,
       accessibleLabel,
-      disabled
+      disabled,
+      _iconKind,
+      labelStyle
     ) {
       // The real `button()` FITS its label to its own width against measured
       // glyphs, so views hand it unbounded copy on purpose. Recording the raw
@@ -539,7 +546,7 @@ function createRecordingCtx(): RecordingCtx {
         label: fitStub(
           label,
           Math.max(0, Math.min(width - 20, labelMaxWidth ?? Number.POSITIVE_INFINITY)),
-          { size: 11 }
+          { size: labelStyle?.size ?? 11 }
         ),
         x,
         y,
@@ -549,6 +556,7 @@ function createRecordingCtx(): RecordingCtx {
         spinning: spinning === true,
         disabled: disabled === true,
         ...(typeof accent === 'number' ? { accent } : {}),
+        ...(labelStyle ? { labelStyle } : {}),
         onActivate,
       });
       ctx.recordHitTarget(parent, {
@@ -1384,6 +1392,27 @@ describe('drawDocs', () => {
     drawDocs(ctx, makeSnapshot({ view: 'docs' }), 1000, 700);
     expect(ctx.scrollMax.docs).toBeGreaterThan(0);
   });
+
+  it('keeps prose to a reading measure and cards wide enough to read', () => {
+    const en = I18N_CATALOGS.en;
+    for (const width of [1000, 1400, 1900]) {
+      const ctx = createRecordingCtx();
+      drawDocs(ctx, makeSnapshot({ view: 'docs' }), width, 900);
+      const find = (key: keyof typeof en) => {
+        const text = ctx.texts.find((candidate) => candidate.value === en[key]);
+        expect(text, key).toBeDefined();
+        return text!;
+      };
+      // The lede no longer spans the whole article column.
+      expect(find('docs.user.quick.lede').options?.width).toBeLessThanOrEqual(720);
+      // Five steps never sit five across in cards too narrow for a sentence,
+      // and a card title is not smaller than the body it heads.
+      const title = find('docs.user.quick.flow.handoff.title');
+      const body = find('docs.user.quick.flow.handoff.body');
+      expect(title.options?.width).toBeGreaterThanOrEqual(268);
+      expect(title.options?.size).toBeGreaterThanOrEqual(body.options?.size ?? 0);
+    }
+  });
 });
 
 describe('the nav rail', () => {
@@ -1616,6 +1645,13 @@ describe('the nav rail', () => {
     expect(layout.profile!.y + layout.profile!.height).toBeLessThan(layout.locale.y);
     expect(layout.locale.y + layout.locale.height).toBeLessThan(layout.fps.y);
     expect(layout.fps.y + layout.fps.height).toBeLessThanOrEqual(visibleBottom);
+    // The readout is drawn at the 12px text floor, in a slot as tall as its glyphs.
+    expect(layout.fps.height).toBeGreaterThanOrEqual(12);
+    // A two-digit rate (6 glyphs of ~7.2px) is drawn unscaled; only a wider
+    // line is fitted to the slot, and stays near the floor.
+    expect(focusRailFpsScale(6 * 7.2, layout.fps.width)).toBe(1);
+    expect(focusRailFpsScale(7 * 7.2, layout.fps.width)).toBeGreaterThan(0.85);
+    expect(focusRailFpsScale(7 * 7.2, layout.fps.width)).toBeLessThan(1);
     for (const rect of [layout.crystal, layout.profile!, layout.locale, layout.fps]) {
       expect(rect.x).toBeGreaterThanOrEqual(
         GPU_LAYOUT.sidebarWidth - FOCUS_SIDEBAR_BUTTON_WIDTH
@@ -2318,6 +2354,19 @@ describe('drawAdmin', () => {
     ).toBe(viewFrame(1280, 720).innerX);
   });
 
+  it('keeps each role beside its member name on a wide frame, in one column per organisation', () => {
+    const ctx = createRecordingCtx();
+    drawAdmin(ctx, makeSnapshot({ view: 'admin' }, { auth, adminOrganisations: organisations }), 1600, 900);
+    const worker = ctx.texts.find((text) => text.value === 'Worker')!;
+    const root = ctx.texts.find((text) => text.value === 'Root')!;
+    const roles = ctx.texts.filter((text) => text.value.startsWith('org:') && Math.abs(text.y - worker.y) < 1 || text.y === root.y && text.value.startsWith('org:'));
+    expect(roles).toHaveLength(2);
+    expect(new Set(roles.map((role) => role.x)).size).toBe(1);
+    // 24px after the longest measured name, not a column at the far edge.
+    expect(roles[0]!.x).toBe(worker.x + Math.ceil(ctx.measureText('Worker', { size: 14 })) + 24);
+    expect(worker.options?.singleLine).toBe(true);
+  });
+
   it('stacks invitation controls and identity copy inside a narrow admin frame', () => {
     const width = 248;
     const ctx = createRecordingCtx();
@@ -2455,7 +2504,13 @@ describe('drawJournal', () => {
       expect(fittedSummary).not.toBe(event.summary);
       expect(ctx.measureText(fittedSummary, summaryOptions)).toBeLessThanOrEqual(summaryOptions.width);
       expect(actor.y).toBeLessThan(summary.y);
+      // Narrow: the kind owns a full line under the stamp and the short actor word.
+      expect(actor.y).toBeLessThan(kind.y);
+      expect(kindOptions.width).toBe(summaryOptions.width);
+      expect(ctx.tooltips.some((tooltip) => tooltip.text === event.kind)).toBe(true);
     }
+    // A summary cut to one line stays readable in full through its bubble.
+    expect(ctx.tooltips.some((tooltip) => tooltip.text === event.summary)).toBe(true);
   });
 
   it('lists events newest-first with its own scroll max', () => {
@@ -2837,7 +2892,7 @@ describe('drawSentinel', () => {
     expect(values.some((value) => value.includes('Watching, one pass every 20s'))).toBe(true);
     // The counters are tiles now, not a sentence.
     expect(ctx.statCards.map((card) => [card.label, card.value])).toEqual([
-      ['Passes', '3'], ['Last pass', '4 ms'], ['Runs screened', '2'], ['Skipped', '1'], ['Findings written', '1'],
+      ['Passes', '3'], ['Last pass duration', '4 ms'], ['Screened, last pass', '2'], ['Skipped, last pass', '1'], ['Findings since start', '1'],
     ]);
     // The scope, and no aggregate claim anywhere.
     expect(values.some((value) => value.includes('and only its own'))).toBe(true);
@@ -2846,6 +2901,29 @@ describe('drawSentinel', () => {
       for (const button of draw(section).ctx.buttons) {
         expect(button.id).toMatch(/^(sentinel\.section\.|sentinel\.run\.|assayer\.open\.|assayer\.more$)/);
       }
+    }
+  });
+
+  it('gives a rule the height of its wrapped prose, and keeps an in-flight row on one line', () => {
+    // A constant row height printed a wrapped description through the next
+    // rule's name; a wrapping run id landed on the row below.
+    const rules = draw('rules').ctx;
+    const prose = rules.texts.filter((text) => text.options?.color === GPU_COLORS.muted && text.options?.size === 10 && text.value.length > 80);
+    expect(prose.length).toBeGreaterThan(0);
+    const ids = rules.texts.filter((text) => ['cost-alert', 'injection-signature'].includes(text.value));
+    expect(ids.map((text) => text.value)).toEqual(['cost-alert', 'injection-signature']);
+    const first = rules.texts.find((text) => text.y > ids[0]!.y && text.y < ids[1]!.y && text.value.length > 80)!;
+    expect(first.node.height).toBeGreaterThan(16);
+    expect(ids[1]!.y).toBeGreaterThanOrEqual(first.y + first.node.height);
+    const last = prose[prose.length - 1]!;
+    const card = rules.panels[rules.panels.length - 1]!;
+    expect(card.y + card.height).toBeGreaterThanOrEqual(last.y + last.node.height);
+
+    const coverage = draw('coverage').ctx;
+    for (const value of ['OPERATOR', 'build-app: a stopwatch', 'run-op-1']) {
+      const drawn = coverage.texts.filter((text) => text.value === value);
+      expect(drawn.length).toBeGreaterThan(0);
+      for (const text of drawn) expect(text.options?.singleLine).toBe(true);
     }
   });
 
@@ -3013,7 +3091,7 @@ describe('drawProjects', () => {
     const narrow = projectSectionLayout(ctx, snapshot, 528);
     expect(narrow.repository.inline).toBe(false);
     expect(narrow.repository.y).toBeGreaterThan(narrow.tabs.at(-1)!.y);
-    const long = { ...project, repositoryUrl: `https://github.com/owner/${'long-repository-'.repeat(60)}` };
+    const long = { ...project, repositoryFullName: `owner/${'long-repository-'.repeat(60)}` };
     expect(projectSectionLayout(ctx, makeSnapshot({ selectedProjectId: project.projectId }, { projects: [long] }), 1920).repository.inline).toBe(false);
   });
   it.each([1280, 360])('offers crash recovery and explains blocked replay at width %s', width => {
@@ -3136,6 +3214,18 @@ describe('drawProjects', () => {
     expect(resume.width).toBeLessThan(width);
     expect(ctx.texts.some(text => text.value === t('projects.githubAccess.title'))).toBe(true);
     expect(ctx.texts.some(text => text.value === 'technical error')).toBe(false);
+    // The whole instruction where the card holds it; the repository and the reminder otherwise.
+    const instructions = t('projects.githubAccess.instructions', { repository: 'acme/app' });
+    const values = ctx.texts.map(text => text.value);
+    if (width === 1280) {
+      expect(values).toContain(instructions);
+      expect(values).not.toContain(t('projects.githubAccess.selection'));
+    } else {
+      expect(values).not.toContain(instructions);
+      expect(values).toContain('acme/app');
+      expect(values).toContain(t('projects.githubAccess.selection'));
+    }
+    expect(ctx.tooltips.some(tip => tip.text === instructions)).toBe(true);
     const unsafe = createRecordingCtx();
     drawProjects(unsafe, makeSnapshot({ view: 'projects', selectedProjectId: 'p-1' }, {
       auth, projects: [project], projectRuns: { 'p-1': [{ ...run, githubAccess: { ...run.githubAccess!, settingsUrl: 'https://foreign.example/install' } }] },
@@ -3465,6 +3555,41 @@ describe('drawProjects', () => {
     expect(draw('ready', 'another-project').texts.some(text => text.value === deployed.value)).toBe(false);
   });
 
+  it('stacks a narrow project row: full-width name and metadata, repository on its own line', () => {
+    const project = { ...guidanceProject(), hostedUrl: 'https://weather.app.atoma.run/' };
+    const draw = (width: number) => {
+      const ctx = createRecordingCtx();
+      drawProjects(ctx, makeSnapshot({ view: 'projects' }, { auth: makeAuth(), projects: [project] }), width, 800);
+      const row = ctx.buttons.find(button => button.id === `project.select.${project.projectId}`)!;
+      const repo = ctx.links.find(link => link.id === `project.repository.${project.projectId}`)!;
+      const metadata = ctx.texts.find(text => String(text.value).includes('Created'))!;
+      return { ctx, row, repo, metadata };
+    };
+    const wide = draw(1280);
+    const narrow = draw(528 - GPU_LAYOUT.sidebarCompactWidth);
+    // The name is the row's identifier, not one more muted fact.
+    expect(wide.row.labelStyle).toEqual({ size: 14, color: GPU_COLORS.text });
+    expect(narrow.row.label).toBe(project.name);
+    expect(narrow.row.height).toBeGreaterThan(wide.row.height);
+    expect((narrow.metadata.options as { width: number }).width).toBe(narrow.row.width - 20);
+    // The repository line sits below the metadata, inside the row, from its left inset.
+    expect(narrow.repo.y).toBeGreaterThanOrEqual(narrow.metadata.y + 12);
+    expect(narrow.repo.y + narrow.repo.height).toBeLessThanOrEqual(narrow.row.y + narrow.row.height);
+    expect(wide.repo.y + wide.repo.height).toBeLessThanOrEqual(wide.row.y + wide.row.height);
+    // Lock, mesh and hosted link still share one centre on that line.
+    const centerY = narrow.repo.y + narrow.repo.height / 2;
+    const lock = narrow.ctx.privateRepositoryIcons[0]!;
+    const hosted = narrow.ctx.links.find(link => link.id === `project.hosted.${project.projectId}`)!;
+    expect(lock.y + lock.size / 2).toBe(centerY);
+    expect(hosted.y + hosted.height / 2).toBe(centerY);
+    expect(lock.x).toBe(narrow.row.x + 10);
+    // The title line keeps a whole sentence instead of a word cut by an ellipsis.
+    expect(wide.ctx.texts.some(text => String(text.value).includes('Most recently active first'))).toBe(true);
+    const subtitle = narrow.ctx.texts.find(text => String(text.value).startsWith('1 project'))!;
+    expect(String(subtitle.value)).not.toContain('…');
+    expect([t('projects.summary', { count: 1 }), t('projects.summaryShort', { count: 1 })]).toContain(subtitle.value);
+  });
+
   it.each([false, true])('centres project repository metadata with hosted links (selected=%s)', selected => {
     const project = { ...guidanceProject(), hostedUrl: 'https://weather.app.atoma.run/' };
     const ctx = createRecordingCtx();
@@ -3476,7 +3601,7 @@ describe('drawProjects', () => {
     const lock = ctx.privateRepositoryIcons[0]!;
     expect(lock.parent.toGlobal({ x: lock.x, y: lock.y + lock.size / 2 }).y).toBe(centerY);
     expect(hosted.parent.toGlobal({ x: hosted.x, y: hosted.y + hosted.height / 2 }).y).toBe(centerY);
-    const labels = ctx.texts.filter(text => text.value === project.repositoryUrl ||
+    const labels = ctx.texts.filter(text => text.value === project.repositoryFullName ||
       text.value === '● weather.app.atoma.run');
     expect(labels).toHaveLength(2);
     expect(ctx.texts.some(text => text.value === '·')).toBe(false);
@@ -3525,7 +3650,7 @@ describe('drawProjects', () => {
     expect(privateCtx.texts.some((text) => String(text.value).includes('Created'))).toBe(true);
     expect(privateCtx.texts.some((text) => String(text.value).includes('3 runs'))).toBe(true);
     expect(privateCtx.texts.some((text) => String(text.value).startsWith('3 runs · $1.23'))).toBe(true);
-    expect(privateCtx.texts.some((text) => String(text.value).includes('last run'))).toBe(true);
+    expect(privateCtx.texts.some((text) => String(text.value).includes('Last run'))).toBe(true);
     expect(privateCtx.texts.some((text) => String(text.value).includes('Most recently active first'))).toBe(true);
     expect(privateCtx.tooltips.some((tooltip) => tooltip.text.includes('August 26, 2026'))).toBe(true);
     expect(privateCtx.privateRepositoryIcons).toHaveLength(1);
@@ -3579,8 +3704,9 @@ describe('drawProjects', () => {
     const metadata = ctx.texts.find(text => String(text.value).includes('Created'));
     expect(metadata).toBeDefined();
     expect(String(metadata!.value).includes(t('projects.runInProgress'))).toBe(hasRunningRun === true);
-    expect(String(metadata!.value).includes('last run')).toBe(hasRunningRun !== true);
-    expect(ctx.tooltips.length > 0).toBe(hasRunningRun !== true);
+    expect(String(metadata!.value).includes('Last run')).toBe(hasRunningRun !== true);
+    // The repository link's own bubble (its full URL) is not the last-run stamp.
+    expect(ctx.tooltips.some(tip => tip.text !== project.repositoryUrl)).toBe(hasRunningRun !== true);
   });
 
   it('renders a project row and expands its runs when selected', () => {
@@ -3671,7 +3797,7 @@ describe('drawProjects', () => {
     expect(ctx.texts.some((text) => String(text.value).includes('401 API key is invalid'))).toBe(true);
     const boundedRowCopy = ctx.texts.filter((text) =>
       text.value === 'repo ready' ||
-      String(text.value).startsWith('https://github.com/atoma-org/') ||
+      text.value === 'atoma-org/weather-lab' ||
       String(text.value).startsWith('delivered') ||
       String(text.value).includes('401 API key is invalid')
     );
@@ -3707,11 +3833,11 @@ describe('drawProjects', () => {
     const rowRight = column.x + column.width - 18;
     const rightEdge = rowRight - PROJECTS_ROW_PAD;
     const staleCap = column.x + 18 + 560;
-    const repositoryUrl = ctx.texts.find((text) =>
-      String(text.value).startsWith('https://github.com/atoma-org/')
-    );
-    expect(repositoryUrl!.value).toBe('https://github.com/atoma-org/weather-lab');
-    const repoUrlColumn = (repositoryUrl!.options as { width?: number } | undefined)?.width;
+    // The mark says GitHub; the row prints owner/name and the link keeps the URL.
+    const repositoryUrl = ctx.texts.find((text) => text.value === 'atoma-org/weather-lab');
+    expect(repositoryUrl).toBeDefined();
+    expect(ctx.texts.some((text) => String(text.value).startsWith('https://github.com/atoma-org/'))).toBe(false);
+    const repoUrlColumn = (repositoryUrl!.options)?.width;
     expect(repoUrlColumn).toBeGreaterThan(0);
     expect(repositoryUrl!.node.width).toBeLessThanOrEqual(repoUrlColumn! + 0.001);
     const repositoryLink = ctx.links.find((link) =>
@@ -3746,7 +3872,7 @@ describe('drawProjects', () => {
     expect(verdict!.parent.toGlobal({ x: verdict!.x, y: verdict!.y }).x).toBe(column.x + 52 + 16);
     expect(verdict!.node.anchor.x).toBe(0);
     expect(rightEdge).toBeGreaterThan(staleCap);
-    expect(ctx.texts.some((text) => text.value === 'atoma-org/weather-lab')).toBe(false);
+    expect(ctx.tooltips.some(tip => tip.text === 'https://github.com/atoma-org/weather-lab')).toBe(true);
     expect(ctx.privateRepositoryIcons).toHaveLength(1);
     expect(ctx.repositoryIcons).toHaveLength(1);
     const repositoryIcon = ctx.repositoryIcons[0]!;
@@ -3764,7 +3890,7 @@ describe('drawProjects', () => {
     drawProjects(narrow, snapshot, narrowWidth, 720);
     const narrowFrame = viewFrame(narrowWidth, 720);
     const narrowMetadataIcon = narrow.repositoryIcons[0]!;
-    const narrowUrl = narrow.texts.find(text => text.value === repositoryLink.label)!;
+    const narrowUrl = narrow.texts.find(text => text.value === repositoryUrl!.value)!;
     expect(narrowUrl.parent.toGlobal({ x: narrowUrl.x, y: narrowUrl.y }).y)
       .toBe(narrowMetadataIcon.parent.toGlobal({
         x: narrowMetadataIcon.x, y: narrowMetadataIcon.y + narrowMetadataIcon.size / 2,
@@ -3841,7 +3967,7 @@ describe('drawProjects', () => {
     const columnTexts = compact.texts.filter(text => text.parent !== compact.root &&
       text.parent.toGlobal({ x: text.x, y: 0 }).x >= aside.asideX);
     for (const text of columnTexts) {
-      const width = (text.options as { width?: number } | undefined)?.width ?? 0;
+      const width = (text.options)?.width ?? 0;
       expect(text.parent.toGlobal({ x: text.x + width, y: 0 }).x).toBeLessThanOrEqual(aside.asideX + aside.asideWidth - 20);
     }
     expect(compact.buttons.some(button => button.id === 'project.overview.toggle')).toBe(true);
@@ -3873,6 +3999,46 @@ describe('drawProjects', () => {
     const runButton = narrowRuns.buttons.find(button => button.id === 'project.run.saved-trace')!;
     expect(runButton.parent.toGlobal({ x: 0, y: runButton.y }).y).toBeGreaterThan(launcher.y);
     expect(narrowRuns.scrollMax.projects).toBeGreaterThan(0);
+  });
+
+  it('keeps the project title, the overview rows and a run error readable on a narrow frame', () => {
+    const project = { ...guidanceProject(), name: 'Stopwatch application' };
+    const run = (id: string, status: VizProjectRun['status'], error: string | null = null) => ({
+      projectId: project.projectId, projectRunId: id, traceId: `trace-${id}`,
+      goal: `Goal ${id}`, status, costUsd: 0.2, durationS: 8, error,
+      createdAt: '2026-08-20T00:01:00.000Z', endedAt: '2026-08-20T00:02:00.000Z',
+      publication: null, requestedByPrincipalId: 'p-1', requestedByName: 'Ada Lovelace',
+    });
+    const longError = 'control-plane JSON is not a bounded regular file: /tmp/example/trace.json';
+    const data = { auth: makeAuth(), projects: [project], projectRuns: { [project.projectId]: [
+      run('a', 'delivered'), run('b', 'partial'), run('c', 'failed', longError), run('d', 'cancelled'),
+    ] } };
+    const ctx = createRecordingCtx();
+    drawProjects(ctx, makeSnapshot({ view: 'projects', selectedProjectId: project.projectId, projectSection: 'runs' }, data), 528, 800);
+    // The link folds to a back target with its whole accessible name; the title is whole.
+    const back = ctx.links.find(link => link.id === 'project.all')!;
+    expect(back.label).toBe('All projects');
+    expect(back.width).toBeGreaterThanOrEqual(28);
+    expect(ctx.metrics.visibleLabels).toContain('Stopwatch application');
+    expect(ctx.metrics.visibleLabels).not.toContain('All projects');
+    const fits = (value: string) => {
+      const drawn = ctx.texts.find(text => text.value === value)!;
+      expect(drawn, value).toBeDefined();
+      const options = drawn.options as { size?: number; width: number };
+      expect(ctx.measureText(value, options), value).toBeLessThanOrEqual(options.width);
+      return drawn;
+    };
+    // Every overview label is whole, the long one included.
+    for (const key of ['created', 'runCount', 'outcomes', 'deliveryRate', 'published', 'firstRun', 'lastRun',
+      'runTime', 'llmCost', 'tokens', 'llmCalls', 'jevCalls']) fits(t(`projects.overview.${key}`));
+    // Four outcomes do not fit one row: one per line, each whole, under one bubble.
+    const outcomes = ['delivered', 'partial', 'failed', 'cancelled'].map(status => `1 ${t(`projects.runStatus.${status}`)}`);
+    const lines = outcomes.map(fits);
+    expect(new Set(lines.map(line => line.y)).size).toBe(4);
+    expect(new Set(lines.map(line => line.x)).size).toBe(1);
+    expect(ctx.tooltips.filter(tip => tip.text === outcomes.join('\n'))).toHaveLength(1);
+    // A failed run WITH a trace keeps its whole error reachable.
+    expect(ctx.tooltips.some(tip => tip.text === longError)).toBe(true);
   });
 
   it('shades a tier by the models that served it, and lists each one under it', () => {
@@ -3929,6 +4095,12 @@ describe('drawProjects', () => {
         resultRunId: projectSection === 'result' ? 'saved-trace' : null }, data), width, 900);
       return ctx;
     };
+    // The Files caption names the run as the run list does; the bare id only for a run not in the list.
+    expect(draw('files').texts.some(text => text.value.startsWith(`${t('runs.number', { number: 1 })} · Build a dashboard\n`))).toBe(true);
+    const strayCtx = createRecordingCtx();
+    drawProjects(strayCtx, makeSnapshot({ view: 'projects', selectedProjectId: project.projectId, projectSection: 'files',
+      workspaceRunId: 'elsewhere' }, { ...data, workspace: { ...data.workspace, index: { ...data.workspace.index, runId: 'elsewhere-run' } } }), 1000, 900);
+    expect(strayCtx.texts.some(text => text.value.startsWith('elsewher · '))).toBe(true);
     const runs = draw('runs');
     const repositoryPositions = (['conversation', 'runs', 'preview', 'files', 'result'] as const).map(section => {
       const sectionCtx = draw(section);
@@ -4685,6 +4857,14 @@ describe('GPU locale menu', () => {
     expect(rail.x).toBeGreaterThan(railAnchor.x);
   });
 
+  it('stays beside a rail control in a narrow viewport instead of covering the rail', () => {
+    const narrowRail = { x: 8, y: 520, width: 40, height: 32 };
+    const layout = localeMenuLayout(260, 600, narrowRail);
+    expect(layout.x).toBeGreaterThanOrEqual(narrowRail.x + narrowRail.width);
+    expect(layout.x + layout.width).toBeLessThanOrEqual(260);
+    expect(layout.width).toBeLessThan(224);
+  });
+
   it('lists every endonym and marks the active locale', () => {
     const closed = createRecordingCtx();
     drawLocaleMenu(closed, makeSnapshot({ localeMenuOpen: false }), 1280, 720, headerAnchor);
@@ -4750,7 +4930,7 @@ describe('GPU notifications menu', () => {
       const words = Array.from({ length: 60 }, (_, index) => `word${index}`).join(' ');
       const lines = wrapNotificationBody(words, width, measure);
       expect(lines).toHaveLength(NOTIFICATION_BODY_MAX_LINES);
-      for (const line of lines) expect(measure(line, { size: 10 })).toBeLessThanOrEqual(width);
+      for (const line of lines) expect(measure(line, { size: 11 })).toBeLessThanOrEqual(width);
       expect(lines[lines.length - 1]!.endsWith('…')).toBe(true);
       // Nothing invented: every rendered word came from the body.
       for (const word of lines.join(' ').replace('…', '').split(/\s+/)) {
@@ -4762,7 +4942,7 @@ describe('GPU notifications menu', () => {
       const token = 'x'.repeat(200);
       const lines = wrapNotificationBody(token, width, measure);
       expect(lines.length).toBeGreaterThan(1);
-      for (const line of lines) expect(measure(line, { size: 10 })).toBeLessThanOrEqual(width);
+      for (const line of lines) expect(measure(line, { size: 11 })).toBeLessThanOrEqual(width);
     });
 
     it('adds no ellipsis when everything fits inside the cap', () => {
@@ -4815,7 +4995,9 @@ describe('GPU notifications menu', () => {
     );
     expect(region).not.toBeNull();
     expect(ctx.metrics.visibleLabels).toContain('NOTIFICATIONS');
-    expect(ctx.metrics.visibleLabels).toContain('Atoma — run delivered 9');
+    // Inside the product the push title's "Atoma — " prefix is dropped.
+    expect(ctx.metrics.visibleLabels).toContain('Run delivered 9');
+    expect(ctx.metrics.visibleLabels).not.toContain('Atoma — run delivered 9');
     expect(ctx.metrics.visibleLabels).toContain('Goal number 8');
     // The relative stamp is lossy by design: the exact instant rides a bubble.
     expect(ctx.tooltips.length).toBe(2);
@@ -4980,6 +5162,39 @@ describe('GPU notifications menu', () => {
     expect(activated).toEqual(['notifications.go.run.trace-9']);
   });
 
+  it('offers a cut body whole in a bubble, and only a cut one', () => {
+    const long = Array.from({ length: 60 }, (_, index) => `word${index}`).join(' ');
+    const ctx = createRecordingCtx();
+    drawNotificationsMenu(
+      ctx,
+      makeSnapshot(
+        { notificationsMenuOpen: true },
+        { auth, notifications: [makeNotification(9, { body: long }), makeNotification(8)] }
+      ),
+      1280,
+      720,
+      headerAnchor,
+      0
+    );
+    const texts = ctx.tooltips.map((tooltip) => tooltip.text);
+    expect(texts.filter((text) => text === long)).toHaveLength(1);
+    expect(texts).not.toContain('Goal number 8');
+  });
+
+  it('stays beside a rail bell in a narrow viewport instead of covering the rail', () => {
+    const data = {
+      notifications: [makeNotification(3)],
+      notificationsHasMore: true,
+      notificationsLoading: false,
+      notificationsError: false,
+    };
+    const narrowRail = { x: 8, y: 520, width: 40, height: 32 };
+    const layout = notificationsMenuLayout(360, 600, narrowRail, data, measure);
+    expect(layout.x).toBeGreaterThanOrEqual(narrowRail.x + narrowRail.width);
+    expect(layout.x + layout.width).toBeLessThanOrEqual(360);
+    expect(layout.width).toBeLessThan(356);
+  });
+
   it('opens down from the header bell and up beside the focus rail bell', () => {
     const data = {
       notifications: [makeNotification(3), makeNotification(2), makeNotification(1)],
@@ -5109,7 +5324,7 @@ describe('drawSettings', () => {
     const imported = createRecordingCtx();
     drawSettings(imported, makeSnapshot({ view: 'settings' }, { auth }), 1280, 720);
     expect(
-      imported.texts.some((text) => text.value.includes('Imported from your provider'))
+      imported.texts.some((text) => text.value.includes('Username imported from your provider'))
     ).toBe(true);
     expect(imported.retainedOrbs).toHaveLength(1);
     expect(imported.retainedOrbs[0]?.seed).toBe('principal-9');
@@ -5127,7 +5342,7 @@ describe('drawSettings', () => {
       1280,
       720
     );
-    expect(owned.texts.some((text) => text.value.includes('Chosen here'))).toBe(true);
+    expect(owned.texts.some((text) => text.value.includes('Username chosen here'))).toBe(true);
   });
 
   it('sizes the organisation panel around the rows it must hold', () => {
@@ -5373,7 +5588,11 @@ describe('drawRegistry scrolling honesty', () => {
     expect(values.some((value) => value.includes('Open an LLM event in Runs'))).toBe(true);
     expect(values.indexOf('USER INSTRUCTION')).toBeLessThan(values.indexOf('SYSTEM PROMPT'));
     expect(values).toContain('You are a helper.');
-    expect(values).toContain('L1 Molecule · #7 · v2 · ✓2/✗0');
+    expect(values).toContain('L1 Molecule · #7 · v2 · 2 successes · 0 failures');
+    // Elements and provenance are facts, not stored prompt text: only the
+    // prompt keeps the code face.
+    expect(ctx.texts.find((text) => text.value === 'Read file')!.options?.mono).toBeUndefined();
+    expect(ctx.texts.find((text) => text.value === 'You are a helper.')!.options?.mono).toBe(true);
     expect(values).toContain('Read file');
 
     // Empty type-level parameters say what their emptiness MEANS; a raw `{}`
@@ -5557,6 +5776,23 @@ describe('drawSkills scrolling honesty and search', () => {
     }
   });
 
+  it('names the kind and counters in words and keeps detail text inside one reading measure', () => {
+    const ctx = createRecordingCtx();
+    const selected = makeSkill('guided', { kind: 'llm', successes: 1, failures: 2, body: 'word '.repeat(400) });
+    drawSkills(ctx, makeSnapshot({ view: 'skills' }, { ...data, skillDetail: selected }), 2400, HEIGHT);
+    const values = ctx.texts.map(text => text.value);
+    expect(values).toContain(`${I18N_CATALOGS.en['skill.kind.llm']} · 1 success · 2 failures`);
+    expect(values.some(value => value.startsWith('llm ·'))).toBe(false);
+    // The body is named, like every section of the agent pane.
+    expect(values).toContain(I18N_CATALOGS.en['skill.body.recipe']!.toUpperCase());
+    for (const value of [selected.description, selected.body!, `${I18N_CATALOGS.en['skill.kind.llm']} · 1 success · 2 failures`]) {
+      expect(ctx.texts.find(text => text.value === value)?.options?.width).toBe(DETAIL_MEASURE);
+    }
+    // The row keeps the shorthand; its accessible name spells it out.
+    const row = ctx.metrics.hitTargets.find(target => target.id.endsWith('::skill-0'))!;
+    expect(row.label).toContain('1 success · 0 failures');
+  });
+
   it('reports list overflow through scrollMax.skills', () => {
     const ctx = createRecordingCtx();
     drawSkills(ctx, makeSnapshot({ view: 'skills' }, data), WIDTH, HEIGHT);
@@ -5698,8 +5934,8 @@ describe('drawBurnin scroll, pagination and lifecycle columns', () => {
     );
     expect(rowIds(unscrolled).length).toBeGreaterThan(0);
     expect(rowIds(scrolled)).toEqual(rowIds(unscrolled));
-    const pageLabel = unscrolled.texts.find((text) => /^\d+\/\d+$/.test(text.value));
-    expect(pageLabel?.value.startsWith('2/')).toBe(true);
+    const pageLabel = unscrolled.texts.find((text) => /^Page \d+ \/ \d+$/.test(text.value));
+    expect(pageLabel?.value.startsWith('Page 2 /')).toBe(true);
   });
 
   it('renders compiler refusals and transport errors present in the rows', () => {
@@ -5717,6 +5953,17 @@ describe('drawBurnin scroll, pagination and lifecycle columns', () => {
     const lifecycle = ctx.texts.find((text) => text.value.includes('⛔2'));
     expect(lifecycle).toBeDefined();
     expect(lifecycle!.value).toContain('⚠3');
+    // The table names its columns, and the symbols are spelled out on hover.
+    const values = ctx.texts.map((text) => text.value);
+    expect(values).toEqual(expect.arrayContaining([
+      I18N_CATALOGS.en['burnin.rowsTitle'], I18N_CATALOGS.en['burnin.costDuration'], I18N_CATALOGS.en['burnin.lifecycle'],
+    ]));
+    const legend = ctx.tooltips.find((tooltip) => tooltip.text.includes('⛔2'));
+    expect(legend?.text).toContain(I18N_CATALOGS.en['burnin.metric.refusals']);
+    expect(legend?.text).toContain(I18N_CATALOGS.en['burnin.metric.compileErrors']);
+    const taskId = ctx.texts.find((text) => text.value === 'lifecycle-task')!;
+    expect((taskId.options as { singleLine: boolean }).singleLine).toBe(true);
+    expect(ctx.tooltips.some((tooltip) => tooltip.text === 'lifecycle-task')).toBe(true);
   });
 
   it('exposes the chart and every plotted run to hit testing', () => {
@@ -5760,7 +6007,7 @@ describe('drawBurnin scroll, pagination and lifecycle columns', () => {
     const next = ctx.buttons.find((button) => button.id === 'burnin.page.next');
     expect(next).toBeDefined();
     expect(next!.y).toBe(HEIGHT - 34);
-    const pageLabel = ctx.texts.find((text) => /^\d+\/\d+$/.test(text.value));
+    const pageLabel = ctx.texts.find((text) => /^Page \d+ \/ \d+$/.test(text.value));
     expect(pageLabel).toBeDefined();
     expect(pageLabel!.y).toBe(HEIGHT - 26);
     // A tall window has nothing to scroll and therefore no edge cues.
@@ -5820,7 +6067,10 @@ describe('drawWelcome gate', () => {
     expect(version).toBeTruthy();
     expect(version!.x).toBe(layout.versionX);
     expect(version!.y).toBe(layout.versionY);
-    expect(version!.options).toMatchObject({ size: 10, mono: true, alpha: 0.55 });
+    expect(version!.options).toMatchObject({ size: 11, mono: true, alpha: 0.8 });
+    // The pitch sentence is full-strength text, not a muted caption.
+    expect(tagline!.options).toMatchObject({ size: 14, color: GPU_COLORS.text });
+    expect(tagline!.options?.alpha).toBeUndefined();
     // Inspect knobs stay implemented, but the public gate does not mount them.
     expect(ctx.metrics.hitTargets.find((target) => target.id === 'welcome.turn')).toBeUndefined();
     expect(ctx.metrics.hitTargets.find((target) => target.id === 'welcome.bead')).toBeUndefined();
@@ -6155,6 +6405,61 @@ describe('the run progress panel', () => {
     expect(ctx.buttons.some(button => button.id === 'activity.close')).toBe(true);
   });
 
+  it('keeps the narrow header and file cards whole instead of cutting their last words', () => {
+    const run = makeRun([
+      makeLlmEvent('write', { kind: 'tool', name: 'write_file', args: { path: 'server.js', content: 'x' }, result: { ok: true } }),
+    ], { endedAt: '2026-01-01T00:10:00.000Z' });
+    for (const width of [390, 1200]) {
+      const ctx = createRecordingCtx();
+      drawRunActivity(ctx, makeSnapshot({ runActivityOpen: true }, { run }), 0, 0, width, 600);
+      const close = ctx.buttons.find(button => button.id === 'activity.close')!;
+      expect(close.label).toBe(t('activity.fullTrace'));
+      expect(close.width).toBeGreaterThanOrEqual(
+        ctx.measureText(t('activity.fullTrace'), { size: 11, weight: '600' }) + 24 + BUTTON_ICON_SPACE);
+      expect(close.x + close.width).toBeLessThanOrEqual(width - 16);
+      expect(ctx.texts.some(text => text.value === 'View changes')).toBe(true);
+    }
+    const narrow = createRecordingCtx();
+    drawRunActivity(narrow, makeSnapshot({ runActivityOpen: true }, { run }), 0, 0, 390, 600);
+    const facts = narrow.texts.find(text => text.value.startsWith(t('activity.confirmedCount', { count: 1 })))!;
+    expect(facts.value).not.toContain('…');
+    expect((facts.options as { width?: number; singleLine?: boolean })).toMatchObject({ width: 390 - 32 });
+    expect((facts.options as { singleLine?: boolean }).singleLine).toBeUndefined();
+  });
+
+  it('moves a change date under its button when narrow, and drops the page line and the event id line', () => {
+    const run = makeRun([makeLlmEvent('edit', { kind: 'tool', name: 'edit_file',
+      args: { path: 'app.js', old_string: 'a', new_string: 'b' }, result: { ok: true } })]);
+    const draw = (width: number) => {
+      const ctx = createRecordingCtx();
+      drawRunActivity(ctx, makeSnapshot({ runActivityOpen: true, runActivityFile: 'app.js' }, { run }), 0, 0, width, 900);
+      return ctx;
+    };
+    const wide = draw(1200);
+    const wideHeader = wide.buttons.find(button => button.id === 'activity.collapse.edit')!;
+    expect(wideHeader.label.endsWith(t('activity.diff.hide'))).toBe(true);
+    const when = wideHeader.label.split(' · ')[1]!;
+    const narrow = draw(300);
+    const header = narrow.buttons.find(button => button.id === 'activity.collapse.edit')!;
+    expect(header.label).not.toContain('…');
+    expect(header.label).not.toContain(when);
+    expect(header.label.endsWith(t('activity.diff.hide'))).toBe(true);
+    const date = narrow.texts.find(text => text.value === when)!;
+    expect(date.y).toBeGreaterThan(header.y);
+    for (const ctx of [wide, narrow]) {
+      expect(ctx.texts.some(text => text.value === t('activity.page', { page: 1, pages: 1 }))).toBe(false);
+      expect(ctx.texts.some(text => text.value === t('activity.source', { id: 'edit' }))).toBe(false);
+      expect(ctx.tooltips.some(tip => tip.text === t('activity.source', { id: 'edit' }))).toBe(true);
+    }
+  });
+
+  it('prints file sizes in the unit a reader would use', () => {
+    expect(formatFileSize(512, 'en')).toBe('512 B');
+    expect(formatFileSize(3200, 'en')).toBe('3.1 KB');
+    expect(formatFileSize(1284331, 'en')).toBe('1.2 MB');
+    expect(formatFileSize(1024 * 1024 - 1, 'en')).toBe('1 MB');
+  });
+
   it.each([390, 1200])('bounds the file list and keeps its last row reachable at width %i', width => {
     const run = makeRun(Array.from({ length: 300 }, (_, i) => makeLlmEvent(`write-${i}`, {
       kind: 'tool', name: 'write_file', args: { path: `src/file-${i}.ts`, content: 'export {};' }, result: { ok: true },
@@ -6266,7 +6571,7 @@ describe('the shared final result panel', () => {
       expect(values.some(value => value.includes('DETAILS') || value.includes('"title"'))).toBe(false);
       const contentWidth = Math.min(960, width - 20 - 44);
       const block = ctx.texts.filter(text => text.y >= heading.y);
-      const drawnWidth = (text: RecordedText) => (text.options as { width?: number } | undefined)?.width ?? Infinity;
+      const drawnWidth = (text: RecordedText) => (text.options)?.width ?? Infinity;
       expect(block.every(text => text.x === 4 && drawnWidth(text) <= contentWidth)).toBe(true);
     });
 
@@ -7213,7 +7518,7 @@ describe('drawRuns behavior', () => {
 
     const detail = ctx.texts.find((text) =>
       ctx.eventCards.some((card) => card.content === text.parent) &&
-      typeof (text.options as { width?: number } | undefined)?.width === 'number');
+      typeof (text.options)?.width === 'number');
     expect(detail, 'the card must draw a detail line').toBeDefined();
     const width = (detail!.options as { width: number }).width;
     // The stub measures a label at size * 0.58 per character, which is what
@@ -7255,7 +7560,7 @@ describe('drawRuns behavior', () => {
 
     const detail = ctx.texts.find((text) =>
       ctx.eventCards.some((card) => card.content === text.parent) &&
-      typeof (text.options as { width?: number } | undefined)?.width === 'number');
+      typeof (text.options)?.width === 'number');
     expect(detail, 'the card must draw a detail line').toBeDefined();
     // The body yielded first: not one character of the reasoning is here.
     expect(detail!.value).not.toContain('xx');
@@ -7278,7 +7583,7 @@ describe('drawRuns behavior', () => {
       drawRuns(ctx, makeSnapshot({}, { run: makeRun([event]) }), width, HEIGHT);
       const detail = ctx.texts.find((text) =>
         ctx.eventCards.some((card) => card.content === text.parent) &&
-        typeof (text.options as { width?: number } | undefined)?.width === 'number');
+        typeof (text.options)?.width === 'number');
       expect(detail).toBeDefined();
       expect(detail!.value).not.toMatch(/[\r\n]/);
       expect(detail!.value).toContain('43ms');
@@ -7684,6 +7989,37 @@ describe('drawRuns — run status and timeline bookends', () => {
         (value) => value.startsWith(description.slice(0, 60)) && value.endsWith('…')
       )
     ).toBe(true);
+  });
+
+  it('shows a collapsed goal whole when it already fits the two lines the clamp protects', () => {
+    const description = `server.js already serves the API, do not rewrite it. ${'Add the page. '.repeat(5)}`.trim();
+    expect(description.length).toBeGreaterThan(110);
+    expect(description.length).toBeLessThan(130);
+    const run = makeRun([makeLlmEvent('a')], { task: { description } });
+    const collapsed = createRecordingCtx();
+    // The shared stub advances 0.58em a glyph, wider than the UI face; the
+    // decision is a measurement, so this case measures at the face's ~0.4em.
+    collapsed.measureText = (value, options) => value.length * (options?.size ?? 12) * 0.4;
+    drawRuns(collapsed, makeSnapshot({ runSummaryExpanded: false }, { run }), WIDTH, HEIGHT);
+    expect(collapsed.texts.map((entry) => entry.value)).toContain(description);
+  });
+
+  it('keeps a verdict card\'s title whole on a narrow pane by reducing the verdict to its glyph', () => {
+    const run = makeRun([
+      makeLlmEvent('v', { role: 'validate-result', actor: { tier: 2, name: 'Sclereid' }, response: '{"approved":false}' }),
+    ]);
+    const narrow = createRecordingCtx();
+    drawRuns(narrow, makeSnapshot({}, { run }), 300, 800);
+    const narrowTexts = narrow.texts.map((entry) => entry.value);
+    expect(narrowTexts).toContain(t('detail.role.validate-result'));
+    expect(narrowTexts).toContain('✕');
+    expect(narrowTexts).not.toContain(t('outcome.rejected'));
+    // The bookend follows the same rule: the status keeps its glyph.
+    expect(narrowTexts.some((value) => value === `${t('timeline.runEnded')} · ✓`)).toBe(true);
+
+    const wide = createRecordingCtx();
+    drawRuns(wide, makeSnapshot({}, { run }), WIDTH, HEIGHT);
+    expect(wide.texts.map((entry) => entry.value)).toContain(t('outcome.rejected'));
   });
 
   it('bounds a long run request and scrolls its complete text independently of event details', () => {
@@ -9164,7 +9500,7 @@ describe('drawLiveRuns', () => {
     drawLiveRuns(ctx, snapshot, width, 720);
     const values = ctx.texts.map(text => text.value);
     expect(values).toEqual(expect.arrayContaining(['Alice Org', 'Bob Org', 'Weather Lab', 'Store', runs[0]!.goal]));
-    expect(values).toContain('Preparing — the run trace is not available yet.');
+    expect(values).toContain('Preparing — no trace yet.');
     expect(ctx.buttons.map(button => button.id)).toEqual(['liveRuns.run.run-a']);
     expect(ctx.tooltips.some(tooltip => tooltip.text === runs[0]!.goal)).toBe(true);
     for (const button of ctx.buttons) {
@@ -9176,7 +9512,7 @@ describe('drawLiveRuns', () => {
   it('has an explicit empty state and a scrollable list', () => {
     const empty = createRecordingCtx();
     drawLiveRuns(empty, makeSnapshot({ view: 'liveRuns' }), 1280, 720);
-    expect(empty.texts.map(text => text.value)).toContain('No runs are currently running across the organisations.');
+    expect(empty.texts.map(text => text.value)).toContain('No run is in progress in any organisation.');
     const full = createRecordingCtx();
     drawLiveRuns(full, makeSnapshot({ view: 'liveRuns' }, { adminLiveRuns: Array.from({ length: 20 }, () => runs[0]!) }), 360, 600);
     expect(full.scrollMax.liveRuns).toBeGreaterThan(1000);
@@ -9277,6 +9613,42 @@ describe('Wit reporting layout', () => {
       expect(button.width).toBeGreaterThan(0);
     }
     expect(ctx.scrollMax.wit).toBeGreaterThanOrEqual(0);
+  });
+
+  const receipt = (runLabel: string) => ({
+    runId: 'run-1', projectId: null, runLabel, eventId: 'event-1', at: Date.UTC(2026, 10, 10), actor: 'Water',
+    mode: 'check' as const, command: 'wit check a-rather-long-report-name.md --strict --cache .wit/cache',
+    status: 'failed' as const, exitCode: 1, durationMs: 10,
+    output: 'STALE a-rather-long-report-name.md:12 — command output differs from the cached block', outputTruncated: false,
+  });
+  const drawReceipt = (runLabel: string, width: number) => {
+    const ctx = createRecordingCtx();
+    drawWit(ctx, makeSnapshot({ view: 'wit' }, { witReport: {
+      generatedAt: '2026-11-10T00:00:00Z', runsScanned: 1, totalRuns: 1,
+      unreadableRuns: 0, omittedEvents: 0, nextBefore: null, receipts: [receipt(runLabel)],
+    } }), width, 720);
+    return ctx;
+  };
+
+  it('keeps a long receipt inside a 360px frame, its outcome on a line of its own', () => {
+    const ctx = drawReceipt('Quarterly revenue analysis for the northern region', 360);
+    const inner = viewFrame(360, 720).innerWidth;
+    for (const text of ctx.texts.filter(entry => entry.parent !== ctx.root)) {
+      expect(text.x + text.node.width).toBeLessThanOrEqual(VIEW_FRAME_PAD + inner + 0.5);
+    }
+    const status = ctx.texts.find(text => text.value === 'Nonzero exit')!;
+    expect(status.x).toBe(VIEW_FRAME_PAD);
+    expect(status.options?.color).toBe(GPU_COLORS.error);
+  });
+
+  it('colours the outcome beside the run label and sets the command in the recorded face', () => {
+    const ctx = drawReceipt('Revenue analysis', 1400);
+    const label = ctx.texts.find(text => text.value === 'Revenue analysis · ')!;
+    const status = ctx.texts.find(text => text.value === 'Nonzero exit')!;
+    expect(status.y).toBe(label.y);
+    expect(status.x).toBe(label.x + ctx.measureText('Revenue analysis · ', { size: 15 }));
+    expect(status.options?.color).toBe(GPU_COLORS.error);
+    expect(ctx.texts.find(text => text.value.startsWith('wit check'))?.options?.mono).toBe(true);
   });
 });
 

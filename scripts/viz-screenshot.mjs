@@ -1458,10 +1458,11 @@ try {
         const row = handle?.hitTargets().find((entry) => entry.id.startsWith(key));
         if (!row || !handle.projectRendererPoint) return null;
         // On the row's name, never its centre: a project row carries its
-        // repository link on the right, and a click there leaves the page.
+        // repository link on the right — and, stacked on a narrow panel, on a
+        // line of its own below the name — and a click there leaves the page.
         return handle.projectRendererPoint(
           row.x + Math.min(row.width / 2, 160),
-          row.y + row.height / 2
+          row.y + Math.min(row.height / 2, 14)
         );
       }, prefix);
       if (!spot) throw new Error('--select-first: no selectable row on screen');

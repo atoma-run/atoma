@@ -146,4 +146,16 @@ describe('split excerpt diff', () => {
     expect(lines.every(line => Array.from(line).length <= 80)).toBe(true);
     expect(maxMeasured).toBeLessThan(200);
   });
+
+  it('breaks a wrapped line at a nearby boundary instead of inside an identifier', () => {
+    const text = 'function renderTotal(expenses) {';
+    const measure = (value: string) => Array.from(value).length;
+    // A hard break at 23 would split "expenses"; the boundary after "(" is within reach.
+    const lines = wrapDiffLine(text, 23, measure);
+    expect(lines).toEqual(['function renderTotal(', 'expenses) {']);
+    expect(lines.join('')).toBe(text);
+    // No boundary within the look-back: the hard break stands, nothing is lost.
+    const long = wrapDiffLine('x'.repeat(50), 20, measure);
+    expect(long.map(line => line.length)).toEqual([20, 20, 10]);
+  });
 });

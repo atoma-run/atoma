@@ -22,7 +22,20 @@ export function drawRunActivity(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
   // frame and selector retain their shared geometry.
   const contentWidth = selected ? width - 32 : Math.min(width - 32, 1120);
   const stackedHeader = contentWidth < 520;
-  const paneTop = stackedHeader ? 118 : 80;
+  const metrics = selected ? activityFileSummary(selected, t) : [
+    t('activity.confirmedCount', { count: activity.edits }),
+    `${t('summary.cost')}: ${runUsageValue(run, runCost(run.totals?.costUsd), t)}`,
+    runDuration(runElapsedMs(run), t),
+  ].join(' · ');
+  // A narrow header wraps its facts instead of cutting the last one; what
+  // follows moves down by the measured extra lines.
+  const metricsLabel = stackedHeader
+    ? ctx.text(ctx.root, metrics, x + 16, y + 44, { size: 12, color: GPU_COLORS.muted, width: contentWidth })
+    : ctx.text(ctx.root, ctx.fitText(metrics, contentWidth, { size: 12 }), x + 16, y + 44,
+      { size: 12, color: GPU_COLORS.muted, singleLine: true });
+  const extra = stackedHeader ? Math.max(0, Math.ceil(metricsLabel.height) - 20) : 0;
+  ctx.tooltip(ctx.root, { x: x + 16, y: y + 44, width: contentWidth, height: 20 + extra, text: metrics });
+  const paneTop = (stackedHeader ? 118 : 80) + extra;
   const paneHeight = Math.max(0, height - paneTop - 6);
   const pane = createScrollPane(ctx.root, { x: x + 16, y: y + paneTop, width: contentWidth,
     height: paneHeight, scrollY: ctx.detailScrollY,
@@ -30,21 +43,16 @@ export function drawRunActivity(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
     air: { top: 8, right: 12, bottom: 6, left: 12 } });
   ctx.detailBounds = new Rectangle(x + 16, y + paneTop, contentWidth, paneHeight);
   const title = selected?.path ?? t(activity.touched ? 'activity.files' : 'activity.noSavedFiles', { count: activity.touched });
-  const titleWidth = Math.max(40, contentWidth - (stackedHeader ? 0 : 146));
+  const actionLabel = t(selected ? 'activity.backFiles' : 'activity.fullTrace');
+  const actionWidth = Math.min(contentWidth,
+    Math.ceil(ctx.measureText(actionLabel, { size: 11, weight: '600' })) + 24 + BUTTON_ICON_SPACE);
+  const titleWidth = Math.max(40, contentWidth - (stackedHeader ? 0 : actionWidth + 20));
   ctx.text(ctx.root, ctx.fitText(title, titleWidth, { size: 22, weight: '700' }), x + 16, y + 8,
     { size: 22, weight: '700', singleLine: true });
   ctx.tooltip(ctx.root, { x: x + 16, y: y + 8, width: titleWidth, height: 28, text: title });
   ctx.button(ctx.root, selected ? 'activity.files' : 'activity.close', 'button',
-    t(selected ? 'activity.backFiles' : 'activity.fullTrace'), x + 16 + (stackedHeader ? 0 : contentWidth - 126),
-    y + (stackedHeader ? 76 : 6), 126, 30, false, snapshot.onActivate);
-  const metrics = selected ? activityFileSummary(selected, t) : [
-    t('activity.confirmedCount', { count: activity.edits }),
-    `${t('summary.cost')}: ${runUsageValue(run, runCost(run.totals?.costUsd), t)}`,
-    runDuration(runElapsedMs(run), t),
-  ].join(' · ');
-  ctx.text(ctx.root, ctx.fitText(metrics, contentWidth, { size: 12 }), x + 16, y + 44,
-    { size: 12, color: GPU_COLORS.muted, singleLine: true });
-  ctx.tooltip(ctx.root, { x: x + 16, y: y + 44, width: contentWidth, height: 20, text: metrics });
+    actionLabel, x + 16 + (stackedHeader ? 0 : contentWidth - actionWidth),
+    y + (stackedHeader ? 76 + extra : 6), actionWidth, 30, false, snapshot.onActivate);
   let innerWidth = contentWidth - 8;
   let columnX = 0;
   let cursor = 0;
@@ -68,22 +76,31 @@ export function drawRunActivity(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
     line(t('activity.diff.numbering'), { color: GPU_COLORS.muted });
     const pages = Math.max(1, Math.ceil(selected.changes.length / ACTIVITY_CHANGE_PAGE_SIZE));
     const page = Math.min(snapshot.state.runActivityPage, pages - 1);
-    line(t('activity.page', { page: page + 1, pages }));
+    if (pages > 1) line(t('activity.page', { page: page + 1, pages }));
     // Newest first, preserving older attempts as evidence. Each page yields to the browser before another is drawn.
     const end = selected.changes.length - page * ACTIVITY_CHANGE_PAGE_SIZE;
     for (const [index, change] of selected.changes.slice(Math.max(0, end - ACTIVITY_CHANGE_PAGE_SIZE), end).reverse().entries()) {
       const event = change.event;
       const expanded = snapshot.state.runActivityExpandedChanges[event.id] ?? index === 0;
-      const heading = `${t(`activity.${change.status}`)} · ${formatDateTime(event.ts, snapshot.state.locale)}`;
+      const status = t(`activity.${change.status}`);
+      const when = formatDateTime(event.ts, snapshot.state.locale);
+      const toggle = t(expanded ? 'activity.diff.hide' : 'activity.diff.show');
+      const full = `${status} · ${when} · ${toggle}`;
+      // Too narrow for one line: the date moves under the button, whole,
+      // instead of losing its time of day and the action to an ellipsis.
+      const fits = ctx.measureText(full, { size: 11, weight: '600' }) <= innerWidth - 24 - BUTTON_ICON_SPACE;
       button(`activity.${expanded ? 'collapse' : 'expand'}.${encodeURIComponent(event.id)}`,
-        `${heading} · ${t(expanded ? 'activity.diff.hide' : 'activity.diff.show')}`, expanded);
+        fits ? full : `${status} · ${toggle}`, expanded);
+      if (!fits) line(when, { color: GPU_COLORS.muted });
       if (!expanded) { cursor += 12; continue; }
       if (change.replacements !== undefined) line(t('activity.replacements', { count: change.replacements }));
       if (change.transformed) line(t('activity.transformed'), { color: GPU_COLORS.warning });
       if (event.error) line(event.error.slice(0, 2400), { color: GPU_COLORS.error });
       const diff = buildActivityDiff(event);
       cursor += drawSplitDiff(ctx, pane, diff, columnX, cursor, innerWidth, t) + 12;
-      line(t('activity.source', { id: event.id }), { color: GPU_COLORS.muted });
+      // The event id is a hover detail; the button already names the action.
+      if (pane.visible(cursor, cursor + 32)) ctx.tooltip(pane.content,
+        { x: columnX, y: cursor, width: innerWidth, height: 32, text: t('activity.source', { id: event.id }) });
       button(`event.${event.id}`, t('activity.viewSource'));
       cursor += 12;
     }
@@ -101,7 +118,7 @@ export function drawRunActivity(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
     for (const file of activity.files) {
       if (pane.visible(cursor, cursor + 66)) {
         const label = t('activity.viewChanges');
-        const actionWidth = Math.min(innerWidth * 0.34, ctx.measureText(label, { size: 11 }) + 16 + CHEVRON_SPACE);
+        const actionWidth = Math.min(innerWidth * 0.5, ctx.measureText(label, { size: 11 }) + 16 + CHEVRON_SPACE);
         const card = ctx.button(pane.content, `activity.file.${encodeURIComponent(file.path)}`, 'button', '',
           columnX, cursor, innerWidth, 66, false, snapshot.onActivate, GPU_COLORS.primary,
           false, false, undefined, undefined, t('activity.viewFile', { path: file.path }));

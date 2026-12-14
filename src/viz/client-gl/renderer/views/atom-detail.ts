@@ -1,11 +1,11 @@
 import { Rectangle } from 'pixi.js';
 import { formatDateTime } from '../../../client/date-format.js';
-import { trustCountsLabel } from '../../../client/trust-counts.js';
+import { trustCountsSentence } from '../../../client/trust-counts.js';
 import type { RegistryType } from '../../../client/types.js';
 import { taxonomyForTier } from '../../../../core/taxonomy.js';
 import { toolDisplayName } from '../../../client/structured-detail.js';
 import type { GpuRenderSnapshot, RendererCtx } from '../../gpu-renderer.js';
-import { GPU_COLORS } from '../../theme.js';
+import { DETAIL_MEASURE, GPU_COLORS } from '../../theme.js';
 import { createScrollPane } from '../scroll-pane.js';
 
 /**
@@ -46,21 +46,27 @@ export function drawAtomDetail(
   height: number
 ): void {
   const taxonomy = taxonomyForTier(atom.tier as 1 | 2 | 3);
-  ctx.text(ctx.root, atom.name, x + 18, y + 16, { size: 16, weight: '700' });
-  ctx.text(
+  // One reading measure for the header and every section below it.
+  const innerWidth = Math.min(width - 36, DETAIL_MEASURE);
+  // Same header rhythm as the Skills detail pane, so switching does not jump.
+  ctx.text(ctx.root, atom.name, x + 18, y + 16, { size: 18, weight: '700', width: innerWidth, singleLine: true });
+  const facts = ctx.text(
     ctx.root,
-    [`L${atom.tier} ${snapshot.t(`rank.${taxonomy.rank}`)}`, `#${atom.ordinal}`, `v${atom.version}`, trustCountsLabel(atom)].filter(Boolean).join(' · '),
+    [`L${atom.tier} ${snapshot.t(`rank.${taxonomy.rank}`)}`, `#${atom.ordinal}`, `v${atom.version}`, trustCountsSentence(atom, snapshot.t)].filter(Boolean).join(' · '),
     x + 18,
-    y + 43,
-    { size: 10, color: GPU_COLORS.tiers[atom.tier as 1 | 2 | 3] }
+    y + 44,
+    { size: 12, color: GPU_COLORS.tiers[atom.tier as 1 | 2 | 3], width: innerWidth }
   );
-  ctx.text(ctx.root, atom.description, x + 18, y + 67, {
-    size: 12,
+  // The spelled-out counters can wrap in a narrow pane or a longer locale:
+  // everything below follows the drawn heights instead of fixed offsets.
+  const descriptionY = y + 44 + Math.max(16, facts.height) + 10;
+  const description = ctx.text(ctx.root, atom.description, x + 18, descriptionY, {
+    size: 13,
     color: GPU_COLORS.text,
-    width: width - 36,
+    width: innerWidth,
   });
 
-  const paneTop = y + 130;
+  const paneTop = descriptionY + description.height + 16;
   const pane = createScrollPane(ctx.root, {
     x,
     y: paneTop,
@@ -70,25 +76,25 @@ export function drawAtomDetail(
     // The description above is flat text; the pane ends on the panel's edge.
     air: { top: 12 },
   });
-  const innerWidth = width - 36;
   let cursor = 0;
 
   const heading = (label: string): void => {
     ctx.text(pane.content, label.toUpperCase(), 18, cursor, {
-      size: 9,
+      size: 12,
       weight: '700',
       color: GPU_COLORS.muted,
       width: innerWidth,
     });
-    cursor += 14 + HEADING_GAP;
+    cursor += 16 + HEADING_GAP;
   };
 
   const body = (
     value: string,
-    options: { mono?: boolean; muted?: boolean; size?: number } = {}
+    options: { mono?: boolean; muted?: boolean } = {}
   ): void => {
     const drawn = ctx.text(pane.content, value, 18, cursor, {
-      size: options.size ?? 10,
+      // Prose reads at the renderer's default size; code stays at the floor.
+      size: options.mono ? 12 : 13,
       ...(options.mono ? { mono: true } : {}),
       ...(options.muted ? { color: GPU_COLORS.muted } : {}),
       width: innerWidth,
@@ -104,8 +110,7 @@ export function drawAtomDetail(
     body(
       atom.tools
         .map(tool => toolDisplayName(tool, snapshot.t))
-        .join(' · '),
-      { mono: true }
+        .join(' · ')
     );
   }
   if (atom.tier !== 1 && atom.tools.length > 0) {
@@ -150,12 +155,11 @@ export function drawAtomDetail(
       history
         ? snapshot.t('registry.detailArchivedVersions', { count: history.length })
         : '',
-    ].filter(Boolean).join('\n'),
-    { mono: true, muted: true }
+    ].filter(Boolean).join('\n')
   );
 
   heading(snapshot.t('registry.detailInstruction'));
-  body(snapshot.t('registry.detailInstructionHint'), { size: 11 });
+  body(snapshot.t('registry.detailInstructionHint'));
 
   heading(snapshot.t('registry.detailPrompt'));
   if (atom.systemPrompt.length > PROMPT_PREVIEW_CHARS) {
@@ -168,7 +172,7 @@ export function drawAtomDetail(
     atom.systemPrompt.length > PROMPT_PREVIEW_CHARS
       ? `${atom.systemPrompt.slice(0, PROMPT_PREVIEW_CHARS)}…`
       : atom.systemPrompt,
-    { mono: true, size: 11 }
+    { mono: true }
   );
 
   pane.extend(cursor);

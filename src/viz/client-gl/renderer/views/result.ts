@@ -7,7 +7,7 @@ import { GPU_COLORS } from '../../theme.js';
 import { createScrollPane } from '../scroll-pane.js';
 import { parentTestLines, parentTestRecordLines, readableBlocks, resultNarrative, resultParentTests, resultSections,
   resultText, splitSummary } from '../../run-result.js';
-import { runStatus } from '../../../client/run-utils.js';
+import { formatFileSize, runStatus } from '../../../client/run-utils.js';
 import { formatDateTime } from '../../../client/date-format.js';
 import { drawPreviewControl } from '../preview-control.js';
 import { drawSectionLoading, revealSection } from '../loading-notice.js';
@@ -57,10 +57,15 @@ export function drawResultPanel(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
   ctx.detailBounds = new Rectangle(x + 12, top, width - 24, paneHeight);
   // Keep paragraphs readable on a large display instead of spanning the viewport.
   const contentWidth = Math.min(960, width - 44);
+  // Prose keeps a shorter measure than the file grid and the recorded output.
+  const proseWidth = Math.min(720, contentWidth);
   let cursor = 4;
-  const text = (value: string, heading = false, muted = false) => {
-    const label = ctx.text(pane.content, value, 4, cursor, { size: heading ? 15 : 13,
-      weight: heading ? '700' : '400', color: muted ? GPU_COLORS.muted : GPU_COLORS.text, width: contentWidth });
+  // 'inner' is a heading written by the answer: body size, so it never reads
+  // as one of the screen's own sections.
+  const text = (value: string, heading: boolean | 'inner' = false, muted = false, wide = false) => {
+    const label = ctx.text(pane.content, value, 4, cursor, { size: heading === true ? 15 : 13,
+      weight: heading ? '700' : '400', color: muted ? GPU_COLORS.muted : GPU_COLORS.text,
+      width: wide ? contentWidth : proseWidth });
     cursor += label.height + 14;
   };
   const action = (id: string, key: string) => {
@@ -89,7 +94,7 @@ export function drawResultPanel(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
     for (const section of values.slice(0, 80)) {
       if (remaining <= 0) { shortened = true; break; }
       if (section.title) text(section.title, true);
-      text(section.text.slice(0, remaining));
+      text(section.text.slice(0, remaining), false, false, true);
       shortened ||= section.text.length > remaining;
       remaining -= section.text.length;
     }
@@ -99,10 +104,10 @@ export function drawResultPanel(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
   const readable = (values: { title: string; text: string }[]) => {
     let remaining = 24000;
     for (const section of values.slice(0, 80)) {
-      if (section.title) text(section.title, true);
+      if (section.title) text(section.title, 'inner');
       for (const block of readableBlocks(section.text)) {
         if (remaining <= 0) { text(snapshot.t('result.truncated'), false, true); return; }
-        text(block.text.slice(0, remaining), block.kind === 'heading');
+        text(block.text.slice(0, remaining), block.kind === 'heading' && 'inner');
         remaining -= block.text.length;
       }
     }
@@ -155,14 +160,15 @@ export function drawResultPanel(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
       const fileX = 4 + (index % columns) * (fileWidth + gap);
       const fileY = cursor + Math.floor(index / columns) * 40;
       if (!pane.visible(fileY, fileY + 32)) return;
-      const label = `${file.path} · ${file.size.toLocaleString(snapshot.state.locale)} B`;
+      const label = `${file.path} · ${formatFileSize(file.size, snapshot.state.locale)}`;
+      const exact = `${file.path} · ${file.size.toLocaleString(snapshot.state.locale)} B`;
       if (canOpen) {
         ctx.button(pane.content, `result.file.${encodeURIComponent(file.path)}`, 'button', label,
           fileX, fileY, fileWidth, 32, false, snapshot.onActivate);
       } else {
         ctx.text(pane.content, label, fileX, fileY + 7, { size: 12, width: fileWidth, singleLine: true });
       }
-      ctx.tooltip(pane.content, { x: fileX, y: fileY, width: fileWidth, height: 32, text: label });
+      ctx.tooltip(pane.content, { x: fileX, y: fileY, width: fileWidth, height: 32, text: exact });
     });
     cursor += Math.ceil(files.length / columns) * 40 + 16;
   }
@@ -206,7 +212,7 @@ export function drawResultPanel(ctx: RendererCtx, snapshot: GpuRenderSnapshot,
       if (output !== null) action('result.download', 'result.download');
       if (checks && !answerInChecks) {
         text(snapshot.t('result.checks'), true);
-        text(checks.slice(0, 12000));
+        text(checks.slice(0, 12000), false, false, true);
         if (checks.length > 12000) text(snapshot.t('result.truncated'), false, true);
       }
       for (const line of parentTestRecordLines(parentTests, snapshot.t)) text(line.text, line.heading, line.muted);

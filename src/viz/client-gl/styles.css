@@ -321,6 +321,8 @@ button, input, textarea, select { font: inherit; }
   color: #0d1726;
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   text-align: center;
+  /* Even centred lines: no one-word last line. */
+  text-wrap: balance;
   opacity: 0;
   transition: opacity 600ms ease-out 300ms;
 }
@@ -654,7 +656,9 @@ html.atoma-cursor-active * {
 .gpu-project-mcp-own-agent-body { display: flex; flex-direction: column; gap: 9px; margin-top: 9px; }
 
 .gpu-project-mcp-toggle {
-  display: block;
+  /* Flex, so a wrapped heading hangs beside the chevron instead of under it. */
+  display: flex;
+  align-items: flex-start;
   width: 100%;
   padding: 0;
   border: 0;
@@ -664,6 +668,9 @@ html.atoma-cursor-active * {
   text-align: left;
   cursor: pointer;
 }
+
+/* vertical-align does nothing on a flex item: centre the chevron on the first line. */
+.gpu-project-mcp-toggle > .gpu-chevron { margin-top: calc((1.3em - var(--gpu-chevron-size)) / 2); }
 
 .gpu-project-mcp-content:not([hidden]) {
   display: flex;
@@ -1079,7 +1086,7 @@ html.atoma-cursor-active * {
 .gpu-settings-username {
   grid-column: 1 / -1;
   margin: 0;
-  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  font: var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif;
   color: #a8b4cc;
 }
 
@@ -1232,14 +1239,14 @@ html.atoma-cursor-active * {
 
 .gpu-org-models-row {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   gap: 8px;
   align-items: center;
   min-width: 0;
 }
 
 .gpu-org-models-row:has(.gpu-settings-actions) {
-  grid-template-columns: 150px minmax(0, 1fr) auto;
+  grid-template-columns: 220px minmax(0, 1fr) auto;
 }
 
 .gpu-org-models-row label {
@@ -1289,6 +1296,8 @@ html.atoma-cursor-active * {
 
 .gpu-org-models-hint {
   margin: 0;
+  /* About 85 characters a line: a hint as wide as the panel loses its return. */
+  max-width: 68ch;
   font: 13px/1.5 ui-sans-serif, system-ui, sans-serif;
   color: #a8b4cc;
 }
@@ -1327,7 +1336,7 @@ html.atoma-cursor-active * {
 
 .gpu-mcp-server-name {
   margin: 0;
-  font: 600 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+  font: 600 14px/1.4 ui-sans-serif, system-ui, sans-serif;
   color: #e6edf7;
 }
 
@@ -1338,8 +1347,20 @@ html.atoma-cursor-active * {
 
 .gpu-mcp-servers summary {
   cursor: pointer;
-  font: 12px/1.45 ui-sans-serif, system-ui, sans-serif;
+  font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
   color: #a8b4cc;
+}
+
+/* A disclosure is a control: sized like a field label and set apart from the
+   step above it, not the browser's 16px default glued to the last paragraph. */
+.gpu-mcp-access summary {
+  cursor: pointer;
+  font: 600 var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif;
+  color: #e6edf7;
+}
+
+.gpu-mcp-access article > details {
+  margin-top: 12px;
 }
 
 .gpu-mcp-server-tools,
@@ -1399,7 +1420,7 @@ html.atoma-cursor-active * {
   flex-direction: column;
   gap: 4px;
   margin: 0;
-  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  font: var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif;
   color: #a8b4cc;
 }
 
@@ -1445,14 +1466,14 @@ html.atoma-cursor-active * {
 
 .gpu-subscription-name {
   color: #e6edf7;
-  font: 700 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  font: 700 14px/1.3 ui-sans-serif, system-ui, sans-serif;
 }
 
 .gpu-subscription-card p,
 .gpu-subscription-message {
   margin: 7px 0 0;
   color: #a8b4cc;
-  font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+  font: 13px/1.5 ui-sans-serif, system-ui, sans-serif;
 }
 
 .gpu-subscription-state {
@@ -1508,6 +1529,13 @@ html.atoma-cursor-active * {
   overflow-wrap: anywhere;
 }
 
+/* The tracking suits a short device code; on a URL or a shell command it makes
+   letter gaps read like word gaps. */
+.gpu-subscription-code-row code.gpu-mcp-command {
+  letter-spacing: 0;
+  font-weight: 500;
+}
+
 .gpu-subscription-actions button,
 .gpu-subscription-code-row button,
 .gpu-subscription-link {
@@ -1549,7 +1577,7 @@ html.atoma-cursor-active * {
 
 .gpu-subscription-token-label {
   color: #a8b4cc;
-  font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+  font: var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif;
 }
 
 .gpu-org-models-form .gpu-subscription-token-input {
@@ -1650,7 +1678,8 @@ html.atoma-cursor-active * {
 }
 
 .gpu-plan-card[aria-disabled='true'] {
-  opacity: .55;
+  /* Still greyed, but a preview is meant to be read. */
+  opacity: .78;
 }
 
 .gpu-plan-card-head {
@@ -1675,7 +1704,7 @@ html.atoma-cursor-active * {
 .gpu-plan-card p {
   margin: 7px 0 0;
   color: #a8b4cc;
-  font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+  font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
 }
 
 .gpu-plan-limits {
@@ -1697,7 +1726,7 @@ html.atoma-cursor-active * {
   margin: 8px 0 0;
   padding: 0 0 0 14px;
   color: #c6d2e4;
-  font: 10.5px/1.45 ui-sans-serif, system-ui, sans-serif;
+  font: 12px/1.5 ui-sans-serif, system-ui, sans-serif;
 }
 
 .gpu-plan-unavailable {
@@ -2100,6 +2129,13 @@ html.atoma-cursor-active * {
 .gpu-assistant-live > * + * { margin-top: 6px; }
 .gpu-assistant-live-request summary { cursor: pointer; color: #a9c8f2; }
 .gpu-assistant-live-request p { max-height: 7.5em; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The generic 12px `.gpu-project-mcp p` / `[role="status"]` rules would make
+   the run's state and title the smallest lines of the block. */
+.gpu-assistant .gpu-assistant-live-heading { color: #e6edf7; font: 600 var(--ui-type-body)/1.4 ui-sans-serif, system-ui, sans-serif; }
+.gpu-assistant .gpu-assistant-live-title { font: 600 var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif; }
+.gpu-assistant .gpu-assistant-live-request p { max-width: 88ch; font: var(--ui-type-dense)/1.5 ui-sans-serif, system-ui, sans-serif; }
+.gpu-assistant-live-request summary { font-size: var(--ui-type-meta); }
+.gpu-assistant-conversation > [role="alert"] p { font: inherit; }
 .gpu-assistant-run--review { padding: 4px 8px; border: 1px solid #ada0cd66; border-radius: 6px; background: #ada0cd14; }
 .gpu-assistant h2, .gpu-assistant h3, .gpu-assistant p { margin: 0; }
 .gpu-assistant h2 { font-size: 18px; }
@@ -2177,7 +2213,7 @@ html.atoma-cursor-active * {
 .gpu-assistant-markdown blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid #78c9b0; color: #b5c5dc; }
 .gpu-assistant-markdown code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .92em; }
 .gpu-assistant-markdown :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: #07142799; }
-.gpu-assistant-markdown pre { box-sizing: border-box; max-width: 100%; overflow-x: auto; padding: 10px; border-radius: 6px; background: #07142799; white-space: pre; overflow-wrap: normal; }
+.gpu-assistant-markdown pre { box-sizing: border-box; max-width: 100%; overflow-x: auto; padding: 10px; border-radius: 6px; background: #07142799; white-space: pre-wrap; overflow-wrap: break-word; }
 .gpu-assistant-markdown table { display: block; max-width: 100%; overflow-x: auto; overflow-wrap: normal; border-collapse: collapse; }
 .gpu-assistant-markdown :is(th, td) { padding: 5px 9px; border: 1px solid #526781; text-align: start; }
 .gpu-assistant-markdown th { background: #07142766; }
@@ -2185,7 +2221,7 @@ html.atoma-cursor-active * {
 .gpu-assistant-markdown a:focus-visible { outline: 2px solid #a8d7ff; outline-offset: 2px; }
 .gpu-assistant-markdown hr { border: 0; border-top: 1px solid #526781; }
 .gpu-assistant-proposal { padding: 10px 0; border-bottom: 1px solid #ffffff26; }
-.gpu-assistant-proposal p { white-space: pre-wrap; margin: 6px 0; font: inherit; }
+.gpu-assistant-proposal p { white-space: pre-wrap; max-width: 88ch; margin: 6px 0; font: inherit; }
 .gpu-assistant-read-runs code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .92em; }
 .gpu-assistant-message--user { margin-left: auto; margin-right: 0; background: #81adce0f; }
 .gpu-assistant-message--assistant { border-left-color: #78c9b0; background: #78c9b00f; }
@@ -2233,7 +2269,9 @@ html.atoma-cursor-active * {
   border: 1px solid #7b9db9; border-radius: 8px; background: #071427a8; color: #e6edf7; padding: 6px 8px; font: var(--ui-type-body)/1.5 ui-sans-serif, system-ui, sans-serif; }
 .gpu-assistant button { cursor: pointer; border: 1px solid #7b9db9; border-radius: 5px; color: #e6edf7;
   background: #152b42; padding: 3px 8px; min-height: var(--ui-controlHeight); font: var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif; }
-.gpu-assistant button:disabled { opacity: .5; cursor: default; }
+/* The browser's default placeholder grey is the faintest text on a dark field. */
+.gpu-app :is(input, textarea)::placeholder { color: #a8b4cc; opacity: 1; }
+.gpu-assistant button:disabled { opacity: .7; cursor: default; }
 .gpu-assistant button:focus-visible, .gpu-assistant textarea:focus-visible { outline: 2px solid #a8d7ff; outline-offset: 3px; }
 .gpu-assistant .gpu-assistant-primary { background: #245176; }
 .gpu-assistant-error { color: #ffc5be; overflow-wrap: anywhere; }
@@ -2262,7 +2300,7 @@ html.atoma-cursor-active * {
 .gpu-assistant-model-value { font-size: var(--ui-type-dense); font-weight: 600; overflow-wrap: anywhere; }
 .gpu-assistant-connection select { flex: 0 1 380px; min-width: 160px; max-width: 100%; min-height: var(--ui-controlHeight); color: inherit; background-color: #182a42; border: 1px solid #526781; border-radius: 8px; padding: 8px 12px; font: var(--ui-type-dense)/1.4 ui-sans-serif, system-ui, sans-serif; }
 .gpu-assistant-connection button, .gpu-assistant-connection .gpu-assistant-model-change { min-height: var(--ui-controlHeight); padding: 8px 12px; border-radius: 8px; font-size: var(--ui-type-dense); line-height: 1.4; flex-shrink: 0; }
-.gpu-assistant-connection small { flex-basis: 100%; }
+.gpu-assistant .gpu-assistant-connection small { flex-basis: 100%; text-align: end; color: #b5c5dc; font: var(--ui-type-meta)/1.4 ui-sans-serif, system-ui, sans-serif; }
 .gpu-assistant-footer button { margin-left: auto; min-height: var(--ui-controlHeight); padding: 8px 16px; border-radius: 8px; font-size: var(--ui-type-dense); line-height: 1.4; }
 
 @media (max-width: 739px) {
@@ -2271,15 +2309,19 @@ html.atoma-cursor-active * {
   .gpu-assistant-connection button { grid-area: 1 / 2; }
   .gpu-assistant-connection .gpu-assistant-model-keep { grid-area: auto / 1 / auto / -1; justify-self: end; }
   .gpu-assistant-connection select { grid-area: 2 / 1 / auto / -1; width: 100%; min-width: 0; }
-  .gpu-assistant-connection small { grid-column: 1 / -1; }
+  .gpu-assistant .gpu-assistant-connection small { grid-column: 1 / -1; text-align: start; }
   .gpu-assistant-model-summary { grid-area: 1 / 1; max-width: 100%; }
   .gpu-assistant form:not(.gpu-assistant-composer) > label:not(.gpu-assistant-empty) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .gpu-assistant-footer small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 .gpu-assistant-setup { display: grid; gap: 8px; padding-bottom: 12px; }
-.gpu-assistant-setup > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.gpu-assistant-setup > div span { flex: 1; min-width: 140px; font-size: 13px; }
+.gpu-assistant-setup > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 560px; }
+.gpu-assistant-setup > div span { flex: 1; min-width: 140px; font-size: var(--ui-type-dense); }
+.gpu-assistant .gpu-assistant-setup > p { max-width: 88ch; font: var(--ui-type-dense)/1.5 ui-sans-serif, system-ui, sans-serif; }
+.gpu-assistant-setup > a { font-size: var(--ui-type-dense); }
+.gpu-assistant-setup a, .gpu-compute-onboarding-actions a { color: #a9c8f2; text-decoration: underline; text-underline-offset: 2px; }
+.gpu-assistant-setup a:focus-visible, .gpu-compute-onboarding-actions a:focus-visible { outline: 2px solid #a8d7ff; outline-offset: 2px; }
 .gpu-assistant-setup > button { justify-self: start; }
 
 /* Shared presentation rhythm. Native overlays use the same tokens as Pixi. */
@@ -2330,16 +2372,20 @@ html.atoma-cursor-active * {
 .gpu-announce-form :is(button, input, textarea, select):focus-visible {
   outline: 2px solid #6ea8ff; outline-offset: 2px;
 }
-.gpu-org-models-form button:disabled { opacity: .55; cursor: default; }
+.gpu-org-models-form button:disabled { opacity: .7; cursor: default; }
 .gpu-org-models-row label, .gpu-org-models-hint,
 .gpu-announce-hint, .gpu-announce-languages p { font-size: var(--ui-type-dense); line-height: 1.5; }
 .gpu-org-models-origin { font-size: var(--ui-type-meta); color: #a8b4cc; }
+/* Outside a grid row the origin's negative margin would pull it into the hint above. */
+.gpu-platform-limit-detail { margin: 2px 0 0; }
 .gpu-settings-subtitle { margin-top: var(--ui-space-section); }
 .gpu-announce-form { gap: var(--ui-space-card); padding: var(--ui-space-card) 0; }
 .gpu-announce-form.gpu-panel-skin { background: transparent; border-color: transparent; box-shadow: none; }
 .gpu-announce-field { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
 .gpu-announce-field > span, .gpu-announce-segment > span { font-size: var(--ui-type-dense); line-height: 1.5; }
 .gpu-announce-form textarea.gpu-dom-input { min-height: 160px; height: 160px; resize: vertical; flex-shrink: 0; font-size: var(--ui-type-body); line-height: 1.5; }
+/* Typed title, segment and message share one size in this form. */
+.gpu-announce-form :is(input, select) { font-size: var(--ui-type-body); }
 .gpu-announce-actions { gap: var(--ui-space-sm); }
 .gpu-assistant-log-content > * + * { margin-top: var(--ui-space-md); }
 .gpu-assistant-message-meta { font-size: var(--ui-type-meta); }
@@ -2408,6 +2454,8 @@ html.atoma-cursor-active * {
   .gpu-assistant .gpu-assistant-composer { grid-template-columns: minmax(0, 1fr); }
   .gpu-assistant-composer .gpu-assistant-footer { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
   .gpu-assistant-composer .gpu-assistant-footer small { white-space: normal; }
+  /* Beside a history the notice keeps its title and link; the paragraph would take the history's lines. */
+  .gpu-assistant-content:has(.gpu-assistant-log-frame:not(.gpu-assistant-log-frame--empty)) > .gpu-assistant-setup > p:not([role="alert"]) { display: none; }
 }
 @media (pointer: coarse) {
   .gpu-assistant-connection button, .gpu-assistant-connection .gpu-assistant-model-change,

@@ -40,11 +40,11 @@ it('announces initial loading and cached refresh without discarding results', ()
   rerender(createElement(WitAccessible, { report, fetching: true, locale: 'en', t, onActivate }));
   expect(screen.getByText('This page: 10 runs out of 20 indexed runs')).toBeVisible();
   expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
-  expect(screen.getByRole('button', { name: 'Latest runs / refresh' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Refresh latest runs' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Scan older runs' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Latest runs / refresh' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh latest runs' }));
   expect(onActivate).not.toHaveBeenCalled();
   rerender(createElement(WitAccessible, { report, fetching: false, locale: 'en', t, onActivate }));
   expect(screen.queryByRole('status')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Latest runs / refresh' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Refresh latest runs' })).toBeEnabled();
 });

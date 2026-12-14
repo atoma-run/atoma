@@ -44,7 +44,7 @@ export async function assertLiveRuns(page, { runs, updateRuns, followLabel }) {
   await waitForList();
   updateRuns([]);
   await page.waitForFunction(() =>
-    document.querySelector('section[aria-label="Live runs"]')?.textContent.includes('No runs are currently running'),
+    document.querySelector('section[aria-label="Live runs"]')?.textContent.includes('No run is in progress'),
   { timeout: 15_000 });
   updateRuns(runs);
   await waitForList();

@@ -172,7 +172,7 @@ export function McpServersPanel({ t, locale, enabled, onError, onChooseProject }
           const enabledCount = server.tools.filter(tool => !disabledDraft.includes(tool.name)).length;
           return (
             <li key={server.id} className="gpu-mcp-server">
-              <p className="gpu-mcp-server-name">{server.name} <code>{server.key}</code></p>
+              <p className="gpu-mcp-server-name">{server.name} · <code>{server.key}</code></p>
               <p className="gpu-org-models-hint">
                 {server.host} · {t(`settings.mcpServers.auth.${server.authKind}`)} · <span role="status">{t(`settings.mcpServers.status.${server.status}`)}</span>
               </p>
