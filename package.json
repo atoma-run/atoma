@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "homepage": "https://atoma.run",
   "type": "module",
-  "description": "Three-tier LLM agent orchestration with persisted types, earned trust, and symmetric supervision",
+  "description": "Three-tier LLM agent orchestration that leaves an auditable record of how the work was produced and checked",
   "scripts": {
     "build": "tsc -p tsconfig.json && npm run build:workspace-service && npm run build:compute-retrieval && npm run build:compute-preview && npm run build:preview-terminal && npm run mcp:build && npm run viz:build",
     "launcher": "node dist/launcher/main.js",

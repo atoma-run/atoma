@@ -1031,7 +1031,12 @@ describe('what a visitor can read', () => {
   it('says so when there is nothing to show, and uses plain words', () => {
     const html = renderShowcaseIndex([], null);
     expect(html).toContain('Nothing to show yet');
-    expect(html).not.toMatch(/\b(agent|molecule|tissue|tier|L[123])\b/i);
+    // The positioning line names AI agents (owner decision 2026-12-21); it is
+    // the page's only use of the word, and internal vocabulary stays out.
+    expect(html).toContain('<h1 class="display">Audit how AI agent work was produced and checked.</h1>');
+    expect(html).not.toMatch(/\b(molecule|tissue|tier|L[123])\b/i);
+    const body = html.slice(html.indexOf('<body'));
+    expect(body.match(/\bagents?\b/gi)).toEqual(['agent']);
   });
 });
 
@@ -1117,7 +1122,7 @@ describe('the home page', () => {
 
   it('sends a visitor in through /app, and carries the product identity', () => {
     const html = renderShowcaseIndex([], new URL('https://atoma.example.com'));
-    expect(html).toContain('<title>Atoma — Watch a request turn into finished work</title>');
+    expect(html).toContain('<title>Atoma — Audit how AI agent work was produced and checked</title>');
     expect(html).toContain('rel="canonical" href="https://atoma.example.com/"');
     expect(html).toContain('property="og:image" content="https://atoma.example.com/og-card.png"');
     expect(html).toContain('application/ld+json');

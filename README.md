@@ -2,13 +2,15 @@
 
 # <img src="src/viz/public/favicon.svg" width="40" height="40" alt="" align="top"> atoma
 
-### Watch a request turn into finished work.
+### Audit how AI agent work was produced and checked.
 
 Ask for a drawing, a sound, a report, a data study, a proof or a piece of
 software. atoma coordinates AI agents to produce it, checks the result against
-what you asked for, and lets you inspect every step. The bounded decisions
-along the way, such as which agent takes a task or whether a plan is approved,
-are taken by [Decision](#decision-handles-bounded-decisions), TypeSafe's Jev model.
+what you asked for, and keeps a record of every step. It is offered for
+auditing that work, not for producing it at the lowest cost. The bounded
+decisions along the way, such as which agent takes a task or whether a plan is
+approved, are taken by [Decision](#decision-handles-bounded-decisions),
+TypeSafe's Jev model.
 
 **[Open atoma.run →](https://atoma.run)**
 
@@ -32,14 +34,16 @@ are taken by [Decision](#decision-handles-bounded-decisions), TypeSafe's Jev mod
 > not afford to see leak. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 > [!IMPORTANT]
-> **Where atoma stands, November 2026.** atoma was built on a cost premise:
-> split a goal across three tiers of agents, give each tier the cheapest model
-> that can do its part, and finished work costs less than one frontier agent
-> doing all of it. On the evidence so far, that premise does not hold. Measured
-> on the current release, one agent was as correct or more correct, and atoma
-> cost 6.6 to 10.4 times as much. The three tiers remain what atoma runs,
-> because they leave something one agent does not: a run you can audit step by
-> step. Read [the cost premise, measured](#the-cost-premise-measured).
+> **What atoma is offered for today: auditing how agent work was produced and
+> checked, not producing it at the lowest cost.** A run goes through three
+> tiers of agents, and every hand-off between them leaves a plan, a verdict on
+> the plan, the work and a verdict on the work, each stored with its model and
+> its cost. atoma was built on a cost premise: give each tier the cheapest
+> model that can do its part, and finished work costs less than one frontier
+> agent doing all of it. On the evidence so far, that premise does not hold.
+> Measured on the current release, one agent was as correct or more correct,
+> and atoma cost 6.6 to 10.4 times as much. Read
+> [the cost premise, measured](#the-cost-premise-measured).
 
 ## Watch the demo
 

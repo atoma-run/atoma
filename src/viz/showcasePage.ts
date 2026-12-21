@@ -19,8 +19,10 @@ import {
  * pinned by hash in the page's own Content-Security-Policy, which otherwise
  * allows no network at all.
  *
- * Plain words only: no agents, tiers or other internal vocabulary. The page
- * is for people deciding whether Atoma is worth trying, not for operators.
+ * Plain words only: no tiers or other internal vocabulary. The page is for
+ * people deciding whether Atoma is worth trying, not for operators. Its one
+ * headline is the product's positioning line and names AI agents (owner
+ * decision 2026-12-21); nothing else on the page does.
  */
 
 const FILTER_SCRIPT = `(function(){var bar=document.getElementById('filters');if(!bar)return;bar.hidden=false;var cards=[].slice.call(document.querySelectorAll('[data-kind]'));bar.addEventListener('click',function(e){var b=e.target.closest('button[data-filter]');if(!b)return;var f=b.getAttribute('data-filter');[].forEach.call(bar.querySelectorAll('button'),function(x){x.setAttribute('aria-pressed',String(x===b));});cards.forEach(function(c){c.hidden=f!=='all'&&c.getAttribute('data-kind')!==f;});});})();`;
@@ -334,8 +336,8 @@ export function renderShowcaseIndex(
   const body = `${header()}
 <main><section class="hero" data-atoma-receiver>
 <div class="wrap in"><div>
-<h1 class="display">Watch a request turn into finished work.</h1>
-<p class="lead">A drawing, a sound, a report, a data study, a proof, a piece of software. Atoma takes on requests and works on them in the open. Only work that was delivered and passed its checks is shown here.</p>
+<h1 class="display">Audit how AI agent work was produced and checked.</h1>
+<p class="lead">A drawing, a sound, a report, a data study, a proof, a piece of software. Atoma takes on requests and works on them in the open, and every step that produced and checked the work is kept on record. Only work that was delivered and passed its checks is shown here.</p>
 <div class="cta"><a class="btn primary" href="#feed">See finished work</a><a class="btn ghost" href="/app">Start your own</a></div></div>
 <div class="stage"><div class="mark mark-hero" data-atoma-mark="hero"></div></div></div></section>
 <section class="feed" id="feed"><div class="wrap">
@@ -345,11 +347,11 @@ ${entries.length ? `<div class="cards">${orderShowcaseEntries(entries).map(card)
 </div></section></main>
 ${closing(origin)}`;
   return page({
-    // Plain words, like the page: the product's technical SEO line names
-    // agents, and this home is written for people who have never heard of them.
-    title: 'Atoma — Watch a request turn into finished work',
+    // The product's one positioning line (owner decision 2026-12-21), which
+    // names AI agents; the rest of the page stays in plain words.
+    title: 'Atoma — Audit how AI agent work was produced and checked',
     description:
-      'Watch requests turn into finished, checked work: drawings, sounds, reports, data studies, proofs and software.',
+      'Audit how AI agents produced and checked finished work: drawings, sounds, reports, data studies, proofs and software.',
     origin,
     pathname: '/',
     body,
