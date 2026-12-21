@@ -9,6 +9,7 @@
 - [Verification discipline](verification-speed.md) — 2026-10-20: thorough checks before pushing; follow all relevant CI, desktop packaging and deploy jobs to completion; fix failures
 - [No cooling-off](no-cooling-off.md) — fix incidents in-session, but adversarially review every gate/prompt rule/parser salvage first
 - [Beta rules not fixed](beta-rules-not-fixed.md) — 2026-10-16: I decide owner-level design choices myself; documented rules and AGENTS.md can change if evidence says so
+- [Approved plan over repo rule](approved-plan-over-repo-rule.md) — 2026-12-21: a rule or test that contradicts an item the owner just approved is a question to ask, never a variant of my own
 - [Shared checkout staging](shared-checkout-staging.md) — stage only my paths; never reset --hard/stash/pull --rebase the shared tree; push only my origin/main..HEAD
 - [Worktree junction hazard](worktree-junction-hazard.md) — remove node_modules junctions before `git worktree remove --force`
 - [Validation runs too slow](validation-runs-too-slow.md) — 2026-10-24: pure validations go local or short-depth; deep Attica runs only for work that changes files

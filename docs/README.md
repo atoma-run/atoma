@@ -8,7 +8,10 @@ time they were written, not the state of today's release.
 
 | I want to… | Read |
 | --- | --- |
-| Discover the product and use cases | [Project README](../README.md) |
+| Discover the product | [Project README](../README.md) |
+| See what teams ask for, and a run step by step | [Use cases](use-cases.md) |
+| Read what a run can do, feature by feature | [Features](features.md) |
+| Install and evaluate it locally | [Install](install.md) |
 | Understand the architecture and Decision | [How it works](how-it-works.md) |
 | Develop locally | [Development setup](development-setup.md) · [Contributing](../CONTRIBUTING.md) |
 | Understand what organisations share | [Service terms](platform-commons-terms.md) · [Hosted architecture boundary](saas-architecture.md) |

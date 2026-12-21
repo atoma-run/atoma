@@ -9,6 +9,37 @@ diligence — enough depth to judge the design, not enough to need the source op
 individual mechanisms, start with `AGENTS.md`; dated rationale is routed from
 there to `records/incidents/` so it is loaded only when needed.
 
+## In brief
+
+atoma assigns planning, supervision and execution to different AI agents and
+model tiers. Every run starts by default with a planner that breaks the goal
+into phases, each handed to a supervisor and its workers. A run can instead
+start at the supervisor level; a planner then takes over if supervision
+exhausts its retries, and a seeded run keeps its starting workspace when it
+does.
+
+The split was designed to make finished work cheaper, and
+[it does not](../README.md#the-cost-premise-measured). It stays the default
+because every hand-off between tiers is recorded, which is what makes a run
+auditable.
+
+- **Workers build.** They read and write files, run commands and use tools.
+  Project runs do so in a container with no network unless egress is
+  explicitly allowed; a local `npm run run:build` uses the host unless it is
+  given `--container`.
+- **Supervisors check.** They review results against artifact evidence and fixed
+  probes. Before delivery, a separate check reviews the final result against
+  the goal and its acceptance criteria.
+- **Trust is earned.** Components that keep succeeding can skip some model
+  reviews while retaining mechanical checks. A failure revokes that trust.
+- **Skills carry forward.** Verified work becomes reusable recipes. A recipe
+  that can be turned into a script is compiled as soon as it is learned, and
+  the script then runs without model calls until it fails.
+
+The composition model is **Element → Molecule → Cell → Tissue**: tools, workers,
+supervisors and planners. The sections below cover the architecture, execution
+boundaries and verification design.
+
 ---
 
 ## 1. The core idea
