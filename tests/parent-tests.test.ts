@@ -156,6 +156,30 @@ it('resolves an extensionless import to the .js file before a .ts file of the sa
   expect(observation, JSON.stringify(observation)).toMatchObject({ status: 'passed', cause: 'ran', passed: 1, failed: 0 });
 }, 60_000);
 
+// 2026-12-21: rolldown 1.2.19 names the tsconfig its native transform read, and
+// Vite asks `existsSync` whether one outside the root exists before watching
+// it. Under the runner's Node permissions that call threw in the coordinator,
+// and a suite whose nearest tsconfig lies above its copy ended `unavailable`:
+// from source, every suite (the repository's own tsconfig, for the setup
+// file). Pinned on the shape a packaged runner meets too, a tsconfig in the
+// directory the copies are made in.
+it('runs a suite whose nearest tsconfig lies above the copy', async () => {
+  const { root, box } = fixture();
+  writeFileSync(path.join(root, 'add.ts'), 'export const add=(a:number,b:number)=>a+b;');
+  const above = mkdtempSync(path.join(tmpdir(), 'atoma-parent-above-'));
+  dirs.push(above);
+  writeFileSync(path.join(above, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'es2022' } }));
+  const previous = process.env['TMPDIR'];
+  process.env['TMPDIR'] = above;
+  try {
+    const observation = await runParentTests(box, [JSON.stringify(suite())], 60_000);
+    expect(observation, JSON.stringify(observation)).toMatchObject({ status: 'passed', cause: 'ran', passed: 1, failed: 0 });
+  } finally {
+    if (previous === undefined) delete process.env['TMPDIR'];
+    else process.env['TMPDIR'] = previous;
+  }
+}, 60_000);
+
 // Run 760fef4c (2026-10-17): the collector's session module probes for a
 // Chromium binary at import, `existsSync('/usr/bin/chromium')`. Under the
 // runner's Node permissions that call THREW ERR_ACCESS_DENIED, where the

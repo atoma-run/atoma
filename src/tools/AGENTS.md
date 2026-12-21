@@ -338,6 +338,16 @@ Neighbours:
   A traversal test aimed outside the copy proves nothing: `PARENT_TEST_RUNNER_SCOPE`
   tells planners, and the residuals are in the
   [protocol](../../docs/decisions/parent-owned-tests-2026-10-16.md).
+- The coordinator answers `existsSync` the same way, and no other read
+  (2026-12-21). Since rolldown 1.2.19 the transform names the tsconfig it
+  read, natively and unconfined, and Vite asks whether one outside the root
+  exists before watching it; under Node's refusal the module being transformed
+  never loaded. From source that was the setup file, under the repository's
+  own tsconfig: every suite a `runner-error`. In the image it was the suite of
+  a correct project with no tsconfig of its own, read "failed 0/0", once a
+  `tsconfig.json` sat where the copies are made, which any process of the
+  worker's uid can write. The transform applied that file before the upgrade
+  too: the answer changes what is watched, never what is read.
 
 ## Generated artefact conventions
 
@@ -576,6 +586,14 @@ Neighbours:
   alias or loader hook for `node:fs` (misses `require` and externalized
   dependencies); wrapping `statSync`/`accessSync` alone (callbacks, promises
   and streams would answer otherwise: one concept, two definitions).
+- The coordinator's tsconfig probe (2026-12-21): `--allow-fs-read` for the
+  tsconfig above the copy, kept out of the thread's `execArgv` (the transform
+  finds that path and the runner cannot name it first: a guess per directory
+  above the copy and above the runner, each one more file the coordinator
+  reads); the thread's whole conversion installed in the coordinator (every
+  other refused read there would become a missing file in the process that
+  writes the report, where only the existence probe documents an answer for a
+  path it cannot read).
 - The idle tool browser (2026-10-25): a browser per call (each smoke would
   pay a launch, and parallel branches would each hold a tree); a run-long
   browser (run 40c20c5d); a persistent `userDataDir` so storage outlives a

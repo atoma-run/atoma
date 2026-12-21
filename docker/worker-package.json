@@ -4,8 +4,8 @@
   "type": "module",
   "dependencies": {
     "vitest": "4.1.12",
-    "vite": "8.2.4",
-    "rolldown": "1.2.6",
+    "vite": "8.2.6",
+    "rolldown": "1.2.19",
     "puppeteer": "^25.16.0",
     "zod": "^4.6.7"
   }

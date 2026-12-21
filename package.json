@@ -154,6 +154,15 @@
       "glob@<9": "$@atoma/legacy-glob"
     },
     "filelist": "2.0.2",
+    "app-builder-lib": {
+      "semver": "7.8.6",
+      "tiny-async-pool": {
+        "semver": "5.7.3"
+      }
+    },
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
     "ws": "$ws",
     "ag-psd": "31.0.3"
   },
@@ -197,7 +206,7 @@
     "react-dom": "^19.2.8",
     "tsx": "^4.21.0",
     "typescript-eslint": "^8.69.0",
-    "vite": "^8.2.4",
+    "vite": "^8.2.6",
     "vitest": "^4.1.12",
     "zustand": "^5.0.15"
   },

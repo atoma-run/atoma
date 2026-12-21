@@ -941,6 +941,31 @@ describe.skipIf(!acceptanceImage && process.env['CI_REQUIRE_DOCKER'] !== '1')('c
     }
   }, 120_000);
 
+  // 2026-12-21, on this path: rolldown 1.2.19 names the tsconfig its transform
+  // read and Vite probes one outside the root with `existsSync`, which Node's
+  // permissions refuse in the coordinator. With a tsconfig where the copies
+  // are made, which any process of the worker's uid can write, the suite of a
+  // correct project that has none of its own never loaded: "failed 0/0".
+  it('runs a suite whose nearest tsconfig lies above the copy in the packaged runner', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'atoma-acceptance-image-'));
+    const executor = new ContainerToolExecutor({ workspaceHostPath: workspace,
+      image: acceptanceImage ?? 'atoma-worker:latest', forwardWorkerLogs: false });
+    try {
+      await executor.start();
+      writeFileSync(join(workspace, 'sum.ts'), 'export const sum=(a:number,b:number)=>a+b;');
+      const planted = await executor.execute('run_shell', { command: 'bash', args: ['-c',
+        'printf \'{"compilerOptions":{"target":"es2022"}}\' > "${TMPDIR:-/tmp}/tsconfig.json" && cat "${TMPDIR:-/tmp}/tsconfig.json"'] });
+      expect(planted, JSON.stringify(planted)).toMatchObject({ exitCode: 0, stdout: '{"compilerOptions":{"target":"es2022"}}' });
+      const suite = { requirement: 'sum adds', cwd: '.', source:
+        "import {test,expect} from 'vitest'; import {sum} from './sum.ts'; test('sum',()=>{expect(sum(2,3)).toBe(5)});" };
+      const observation = await executor.execute('run_shell', { command: 'atoma-verify', args: [JSON.stringify(suite)], timeoutMs: 60_000 });
+      expect(observation, JSON.stringify(observation)).toMatchObject({ status: 'passed', cause: 'ran', passed: 1, failed: 0 });
+    } finally {
+      await executor.drain();
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  }, 90_000);
+
   it('copies without stalling sibling reads and runs no project code in the coordinator', async () => {
     const workspace = mkdtempSync(join(tmpdir(), 'atoma-acceptance-image-'));
     const executor = new ContainerToolExecutor({ workspaceHostPath: workspace,

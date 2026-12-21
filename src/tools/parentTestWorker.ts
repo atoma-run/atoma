@@ -1,6 +1,7 @@
 /** Runs only in the sandboxed child process, never in the control plane. */
 import { startVitest } from 'vitest/node';
-import { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import fs, { readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ResolverFactory } from 'rolldown/experimental';
@@ -91,6 +92,31 @@ process.stdin.on('error', () => process.exit(70));
 process.stdin.resume();
 process.stdin.unref?.();
 setTimeout(() => process.exit(70), header.windowMs + 5000).unref();
+
+/**
+ * An existence probe of a path this process may not read answers false, as
+ * the guard's setup makes it answer in the thread and as an unreadable path
+ * does on the system: Node 24 throws `ERR_ACCESS_DENIED` from `existsSync`
+ * instead. Since rolldown 1.2.19 the transform names the tsconfig it read,
+ * natively and unconfined, and Vite asks whether one outside the root exists
+ * before watching it. Under a tsconfig above the copy the module being
+ * transformed then never loaded (2026-12-21): from source the setup file,
+ * under the repository's own, so every suite was a runner error; in the
+ * image the suite of a correct project, read "failed 0/0", once a
+ * `tsconfig.json` sat where the copies are made. Nothing becomes readable,
+ * and no project code runs here.
+ */
+const existsSync = fs.existsSync;
+(fs as { existsSync: typeof existsSync }).existsSync = function (file) {
+  try {
+    return existsSync(file);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'ERR_ACCESS_DENIED') return false;
+    throw error;
+  }
+};
+// Named imports (`import { existsSync } from 'node:fs'`) answer the same way.
+syncBuiltinESMExports();
 
 /**
  * A bare specifier the SUITE imports resolves as the application modules it
