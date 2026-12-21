@@ -339,15 +339,18 @@ Neighbours:
   tells planners, and the residuals are in the
   [protocol](../../docs/decisions/parent-owned-tests-2026-10-16.md).
 - The coordinator answers `existsSync` the same way, and no other read
-  (2026-12-21). Since rolldown 1.2.19 the transform names the tsconfig it
-  read, natively and unconfined, and Vite asks whether one outside the root
+  (2026-12-21). With rolldown 1.2.19 (1.2.6 did not) the transform names the
+  tsconfig it read, natively and unconfined, and Vite asks whether one outside the root
   exists before watching it; under Node's refusal the module being transformed
   never loaded. From source that was the setup file, under the repository's
   own tsconfig: every suite a `runner-error`. In the image it was the suite of
   a correct project with no tsconfig of its own, read "failed 0/0", once a
   `tsconfig.json` sat where the copies are made, which any process of the
   worker's uid can write. The transform applied that file before the upgrade
-  too: the answer changes what is watched, never what is read.
+  too. The answer holds for every existence probe in the coordinator: no file's
+  content becomes readable, and the review of 2026-12-21 measured two effects
+  beyond the watch, both in the
+  [protocol](../../docs/decisions/parent-owned-tests-2026-10-16.md)'s limits.
 
 ## Generated artefact conventions
 

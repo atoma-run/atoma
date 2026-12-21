@@ -212,8 +212,9 @@ Decision, TypeSafe's Jev model, takes bounded, structured decisions beside the m
 - **Test in terminal.** A delivered CLI opens in a browser terminal with Node,
   bash and a real PTY; import a test file, run commands, restart from the
   delivered bytes ([CLI preview](docs/cli-preview.md)).
-- **Egress control.** Preview egress is denied by default; an organisation
-  admin can approve hosts a delivered project requests.
+- **Egress.** A previewed application reaches public destinations by default,
+  through a proxy that refuses private, loopback and link-local addresses; a
+  terminal preview has no network ([preview deployment](docs/preview-deployment.md#6-egress)).
 
 ## Web console
 
@@ -331,8 +332,8 @@ One HTTP MCP endpoint at `/mcp` ([authorization guide](docs/mcp-oauth.md)).
   environment, throwaway HOME, process-group cleanup on every exit path, tool
   scope enforcement and output truncation.
 - **Containers.** Project runs execute tools in a disposable container with
-  only the workspace mounted and no network. Local operator runs opt in with
-  `--container`.
+  only the workspace mounted, and proxied egress by default (`ATOMA_EGRESS=0`
+  disables it). Local operator runs opt in with `--container`.
 - **Egress allowlist** (**opt-in**, `--egress`): per-run private network with a
   default-deny host allowlist. The operator can instead allow every public
   Internet destination (`ATOMA_EGRESS_ALLOWLIST=*`); private, loopback and

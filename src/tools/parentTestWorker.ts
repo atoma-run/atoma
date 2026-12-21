@@ -97,14 +97,16 @@ setTimeout(() => process.exit(70), header.windowMs + 5000).unref();
  * An existence probe of a path this process may not read answers false, as
  * the guard's setup makes it answer in the thread and as an unreadable path
  * does on the system: Node 24 throws `ERR_ACCESS_DENIED` from `existsSync`
- * instead. Since rolldown 1.2.19 the transform names the tsconfig it read,
- * natively and unconfined, and Vite asks whether one outside the root exists
+ * instead. With rolldown 1.2.19 (1.2.6 did not) the transform names the
+ * tsconfig it read, natively and unconfined, and Vite asks whether one outside the root exists
  * before watching it. Under a tsconfig above the copy the module being
  * transformed then never loaded (2026-12-21): from source the setup file,
  * under the repository's own, so every suite was a runner error; in the
  * image the suite of a correct project, read "failed 0/0", once a
- * `tsconfig.json` sat where the copies are made. Nothing becomes readable,
- * and no project code runs here.
+ * `tsconfig.json` sat where the copies are made. The answer is this
+ * process's for every probe, not that one alone: no file's content becomes
+ * readable, and the two effects measured beyond the watch are recorded in the
+ * protocol's limits. No project code runs here.
  */
 const existsSync = fs.existsSync;
 (fs as { existsSync: typeof existsSync }).existsSync = function (file) {

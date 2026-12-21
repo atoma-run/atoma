@@ -245,11 +245,23 @@ Unsupported, each an honest red rather than a pass:
 - CSS processing and hashed class names: stylesheets load as empty stubs.
 - `?worker` imports, native addons and subprocesses inside tests.
 - Aliases defined only in `vite.config`, and a tsconfig whose `extends` leaves
-  the project. A suite's own bare imports resolve as the application modules it
+  the project when its target is missing beside the copy (measured 2026-12-21:
+  a target that exists above the copy is read natively and the suite runs). A suite's own bare imports resolve as the application modules it
   imports resolve them (project source named by a tsconfig `paths` alias beats
   a package of the same name), then through each root `tsconfig*.json` as data,
   `tsconfig.json` first, with a host note when another one decided. A
   resolution outside the copy is refused.
+- A `tsconfig.json` above the copy, which any process of the worker's uid can
+  write where the copies are made, is applied by the native transform to a
+  project that has none of its own, and neither digest sees it (measured
+  2026-12-21 on rolldown 1.2.6 and 1.2.19: even `{}` changes class-field
+  semantics). It loads no code from outside the copy.
+- The coordinator answers an existence probe of an unreadable path false
+  (2026-12-21), for every caller. Code under test that asks Vitest's resolver
+  for a path outside the copy now gets the resolved real path where it got an
+  error, never the content; and an import of a package that exists only above
+  the copy can load a file the copy holds at that same absolute path, which
+  the code under test controls anyway.
 - Hard links to files outside the project are still copied as bytes; inside
   the container none can be created (`EXDEV` across the workspace mount).
 
